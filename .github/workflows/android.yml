@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: sonapt-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,20 +29,59 @@ jobs:
           javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java tests/DetectorTest.java
           java -cp test-out DetectorTest
       - name: Build and lint
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
-      - name: Prepare APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Sonapt-v0.1.0.apk
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease
+      - name: Lint diagnostics
+        if: always()
+        run: |
+          if test -f app/build/reports/lint-results.txt; then cat app/build/reports/lint-results.txt; fi
+      - name: Prepare test APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Sonapt-Test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Sonapt-v0.1.0-APK
-          path: Sonapt-v0.1.0.apk
-      - name: Publish debug APK for testing
+          name: Sonapt-Test-APK
+          path: Sonapt-Test.apk
+      - name: Sign official APK if configured
+        id: signing
+        env:
+          SONAPT_KEY: ${{ secrets.SONAPT_KEYSTORE_BASE64 }}
+          SONAPT_PASSWORD: ${{ secrets.SONAPT_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SONAPT_KEY" ] || [ -z "$SONAPT_PASSWORD" ]; then
+            echo "::notice::Official signing not configured; test APK only. See README."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/sonapt.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SONAPT_KEY" | base64 --decode > "$key"
+          version=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
+          code=$(sed -n 's/^[[:space:]]*versionCode \([0-9]*\).*/\1/p' app/build.gradle)
+          test -n "$version" && test -n "$code"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias sonapt --ks-pass env:SONAPT_PASSWORD --key-pass env:SONAPT_PASSWORD --out "Sonapt-v$version.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "Sonapt-v$version.apk"
+          sha=$(sha256sum "Sonapt-v$version.apk" | cut -d' ' -f1)
+          printf '{"versionName":"%s","versionCode":%s,"sha256":"%s"}\n' "$version" "$code" "$sha" > update.json
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.ready == 'true'
+        with:
+          name: Sonapt-Official-APK
+          path: |
+            Sonapt-v*.apk
+            update.json
+      - name: Publish official update
+        if: steps.signing.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.signing.outputs.version }}
         run: |
-          tag="v0.1.0"
+          tag="v$VERSION"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" Sonapt-v0.1.0.apk --clobber
+            echo "::notice::Version already exists. Increment versionCode and versionName for a new release."
           else
-            gh release create "$tag" Sonapt-v0.1.0.apk --target "$GITHUB_SHA" --title "Sonapt v0.1.0" --notes "Experimental debug build. DSP estimates; device validation pending." --prerelease
+            gh release create "$tag" "Sonapt-v$VERSION.apk" update.json --target "$GITHUB_SHA" --title "Sonapt $VERSION" --notes "Signed APK. Includes in-app update checks. Device validation pending." --latest
           fi

@@ -1,5 +1,7 @@
 package th.ogay.sonapt;
 import android.app.*;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.media.*;
@@ -26,7 +28,7 @@ public final class CaptureService extends Service {
    PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,CaptureService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
    Notification notif=new Notification.Builder(this,"sonapt").setSmallIcon(R.drawable.ic_sonapt).setContentTitle("Sonapt • Listening").setContentText(internal?"Internal audio":"Microphone").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
    if(Build.VERSION.SDK_INT>=30)startForeground(7,notif,internal?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION:ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-   else startForeground(7,notif);
+   else startForeground(7,notif,internal?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION:0);
    AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();
    int size=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
    if(size<=0)throw new IllegalStateException("Audio format unavailable");
@@ -40,8 +42,10 @@ public final class CaptureService extends Service {
     projection.registerCallback(callback,main);
     builder.setAudioPlaybackCaptureConfig(new AudioPlaybackCaptureConfiguration.Builder(projection).addMatchingUsage(AudioAttributes.USAGE_MEDIA).addMatchingUsage(AudioAttributes.USAGE_GAME).addMatchingUsage(AudioAttributes.USAGE_UNKNOWN).build());
    }else builder.setAudioSource(MediaRecorder.AudioSource.MIC);
+   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("Audio permission denied");
    record=builder.build();
    if(record.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException("AudioRecord initialization failed");
+   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("Audio permission revoked");
    record.startRecording();
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
    haptics=new Haptics(this);running=true;active=true;status=internal?"Listening • Internal audio":"Listening • Microphone";event="Waiting for sound";

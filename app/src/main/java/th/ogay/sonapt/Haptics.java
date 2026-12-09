@@ -3,12 +3,12 @@ import android.content.Context;
 import android.os.*;
 import android.media.AudioAttributes;
 final class Haptics {
- private final Vibrator v;
- Haptics(Context c){VibratorManager m=Build.VERSION.SDK_INT>=31?c.getSystemService(VibratorManager.class):null;v=m!=null?m.getDefaultVibrator():c.getSystemService(Vibrator.class);}
+ private final Vibrator v; private final Context context;
+ Haptics(Context c){context=c.getApplicationContext();VibratorManager m=Build.VERSION.SDK_INT>=31?c.getSystemService(VibratorManager.class):null;v=m!=null?m.getDefaultVibrator():c.getSystemService(Vibrator.class);}
  String capabilities(){return v==null||!v.hasVibrator()?"No vibrator":v.hasAmplitudeControl()?"Amplitude control available":"ON/OFF fallback";}
- void stop(){if(v!=null)v.cancel();}
+ void stop(){if(v!=null&&context.checkSelfPermission(android.Manifest.permission.VIBRATE)==android.content.pm.PackageManager.PERMISSION_GRANTED)v.cancel();}
  void play(Detector.Kind k,int intensity,float strength){
-  if(v==null||!v.hasVibrator()||intensity<=0)return;
+  if(v==null||!v.hasVibrator()||intensity<=0||context.checkSelfPermission(android.Manifest.permission.VIBRATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
   long[] t;int[] a;
   switch(k){
    case EXPLOSION:t=new long[]{0,45,65,80,90};a=new int[]{0,255,200,115,45};break;
@@ -27,7 +27,8 @@ final class Haptics {
    for(int i=1;i<t.length;i++){long on=Math.max(1,Math.round(t[i]*a[i]/255f));pulses[i*2-1]=on;pulses[i*2]=t[i]-on;}
    effect=VibrationEffect.createWaveform(pulses,-1);
   }
+  if(context.checkSelfPermission(android.Manifest.permission.VIBRATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
   if(Build.VERSION.SDK_INT>=33)v.vibrate(effect,new VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_MEDIA).build());
-  else v.vibrate(effect,new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build());
+  else if(context.checkSelfPermission(android.Manifest.permission.VIBRATE)==android.content.pm.PackageManager.PERMISSION_GRANTED)v.vibrate(effect,new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build());
  }
 }

@@ -12,6 +12,7 @@ import android.view.*;
 import android.widget.*;
 public final class MainActivity extends Activity {
  private int bg,surface,accent,fg,muted;
+ private Updater updater;
  private LinearLayout root;private TextView state,event,power;private ProgressBar meter;
  private SharedPreferences prefs;private Haptics haptics;private boolean internal=true,pending=false;
  private final Handler handler=new Handler(Looper.getMainLooper());
@@ -21,7 +22,7 @@ public final class MainActivity extends Activity {
   handler.postDelayed(this,150);
  }};
  @Override public void onCreate(Bundle saved){
-  super.onCreate(saved);prefs=getSharedPreferences("settings",MODE_PRIVATE);haptics=new Haptics(this);
+  super.onCreate(saved);prefs=getSharedPreferences("settings",MODE_PRIVATE);haptics=new Haptics(this);updater=new Updater(this);
   if(saved!=null){internal=saved.getBoolean("internal",true);pending=saved.getBoolean("pending",false);}
   else internal=prefs.getBoolean("internal",true);
   build();
@@ -56,7 +57,12 @@ public final class MainActivity extends Activity {
   Switch theme=new Switch(this);theme.setText("Dark appearance");theme.setTextColor(fg);theme.setChecked(dark);tuning.addView(theme);theme.setOnCheckedChangeListener((b,c)->{prefs.edit().putBoolean("dark",c).apply();build();});
   LinearLayout preview=section("TEST EFFECTS");text(preview,haptics.capabilities(),13,muted);
   for(Detector.Kind k:Detector.Kind.values())button(preview,k.name(),()->haptics.play(k,prefs.getInt("intensity",65),1),false);
-  text(root,"Sonapt v0.1 • On-device DSP. No audio storage or network permission. Labels are estimates. Background vibration depends on Android/ColorOS settings.",12,muted);
+  LinearLayout updates=section("APP UPDATE");
+  text(updates,"Installed: "+updater.version(),14,fg);
+  button(updates,"Check for updates",()->updater.check(),true);
+  button(updates,"Install downloaded update",()->updater.installDownloaded(),false);
+  text(updates,"Updates use GitHub Releases. Android may ask for installation permission and confirmation. Settings are retained with the same signing key.",12,muted);
+  text(root,"On-device DSP. No audio storage or upload. Internet is used only for app updates. Labels are estimates.",12,muted);
  }
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private GradientDrawable shape(int c,int radius){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));return d;}

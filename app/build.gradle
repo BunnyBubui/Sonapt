@@ -2,6 +2,16 @@ plugins { id 'com.android.application' }
 android {
  namespace 'th.ogay.sonapt'
  compileSdk 35
- defaultConfig { applicationId 'th.ogay.sonapt'; minSdk 29; targetSdk 35; versionCode 10; versionName '0.1.0' }
+ defaultConfig {
+  applicationId 'th.ogay.sonapt'; minSdk 29; targetSdk 35
+  versionCode 20
+  versionName '0.2.0'
+  resValue 'string', 'app_name', 'Sonapt'
+ }
+ buildTypes {
+  debug { applicationIdSuffix '.debug'; resValue 'string', 'app_name', 'Sonapt Test' }
+  release { minifyEnabled false }
+ }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ lint { textReport true; textOutput file("$buildDir/reports/lint-results.txt") }
 }
