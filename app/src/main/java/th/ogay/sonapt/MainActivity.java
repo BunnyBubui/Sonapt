@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
   shell=vertical();shell.setBackgroundColor(bg);setContentView(shell);
   shell.setOnApplyWindowInsetsListener((v,insets)->{
    android.graphics.Insets bars=Build.VERSION.SDK_INT>=30?insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()):insets.getSystemWindowInsets();
-   shell.setPadding(bars.left,bars.top,bars.right,bars.bottom);return WindowInsets.CONSUMED;
+   shell.setPadding(bars.left,bars.top,bars.right,bars.bottom);return Build.VERSION.SDK_INT>=30?WindowInsets.CONSUMED:insets.consumeSystemWindowInsets();
   });
   scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
   shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
