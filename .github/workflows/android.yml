@@ -23,23 +23,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: DSP smoke tests
+      - name: Fetch verified offline YAMNet model
+        run: python3 scripts/fetch-model.py
+      - name: DSP and AI decision tests
         run: |
           mkdir -p test-out
-          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java tests/DetectorTest.java
+          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java app/src/main/java/th/ogay/sonapt/AudioGate.java tests/DetectorTest.java tests/AudioGateTest.java
           java -cp test-out DetectorTest
+          java -cp test-out AudioGateTest
       - name: Build and lint
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease
       - name: Lint diagnostics
         if: always()
         run: |
           if test -f app/build/reports/lint-results.txt; then cat app/build/reports/lint-results.txt; fi
-      - name: Prepare test APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Sonapt-Test.apk
+      - name: Prepare APK
+        id: version
+        run: |
+          version=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
+          test -n "$version"
+          cp app/build/outputs/apk/debug/app-debug.apk "Sonapt-v$version.apk"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          unzip -l "Sonapt-v$version.apk" | grep 'assets/yamnet.tflite'
       - uses: actions/upload-artifact@v4
         with:
-          name: Sonapt-Test-APK
-          path: Sonapt-Test.apk
+          name: Sonapt-v${{ steps.version.outputs.version }}-APK
+          path: Sonapt-v*.apk
       - name: Sign official APK if configured
         id: signing
         env:
@@ -59,7 +68,7 @@ jobs:
           code=$(sed -n 's/^[[:space:]]*versionCode \([0-9]*\).*/\1/p' app/build.gradle)
           test -n "$version" && test -n "$code"
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" sign --ks "$key" --ks-key-alias sonapt --ks-pass env:SONAPT_PASSWORD --key-pass env:SONAPT_PASSWORD --out "Sonapt-v$version.apk" "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify --verbose --print-certs "Sonapt-v$version.apk"
           sha=$(sha256sum "Sonapt-v$version.apk" | cut -d' ' -f1)
@@ -69,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.ready == 'true'
         with:
-          name: Sonapt-Official-APK
+          name: Sonapt-v${{ steps.version.outputs.version }}-Official-APK
           path: |
             Sonapt-v*.apk
             update.json

@@ -52,12 +52,12 @@ final class Updater {
  }
  private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return s.toString();}
  void check(){
-  if(testBuild()){notice("Test APK cannot update to the signed release. Install the official release first.");return;}
+  if(testBuild()){notice("This build uses a development signature. Install the official signed release to enable updates.");return;}
   notice("Checking GitHub Releases…");
   work(()->{try{
    JSONObject m=new JSONObject(json(BASE+"latest/download/update.json"));
    long code=m.getLong("versionCode");String version=m.getString("versionName");String sha=m.getString("sha256");
-   if(!version.matches("[0-9]+[.][0-9]+[.][0-9]+")||!sha.matches("[a-fA-F0-9]{64}"))throw new IOException("Invalid release metadata");
+   if(!version.matches("[0-9]+[.][0-9]+([.][0-9]+)?")||!sha.matches("[a-fA-F0-9]{64}"))throw new IOException("Invalid release metadata");
    if(code<=installed().getLongVersionCode()){ui(()->notice("You already have the latest version"));return;}
    ui(()->new AlertDialog.Builder(a).setTitle("Sonapt "+version+" available").setMessage("Download and install over your current version? Your settings will be preserved.").setNegativeButton("Later",null).setPositiveButton("Download",(d,w)->download(version,code,sha)).show());
   }catch(Exception ex){ui(()->notice("Update check failed: "+ex.getMessage()));}});

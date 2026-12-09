@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
   root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
   root.setPadding(dp(20),dp(18),dp(20),dp(28));scroll.addView(root);setContentView(scroll);
   scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getSystemWindowInsets();scroll.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
-  text(root,"SONAPT",32,fg);text(root,"Don't just hear it. Feel it.",14,muted);
+  text(root,"SONAPT  "+updater.version(),32,fg);text(root,"Don't just hear it. Feel it.",14,muted);
   LinearLayout live=section("LIVE HAPTICS");
   state=text(live,CaptureService.status,22,fg);event=text(live,CaptureService.event,14,muted);
   meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);meter.setMax(100);meter.setProgressTintList(ColorStateList.valueOf(accent));live.addView(meter,new LinearLayout.LayoutParams(-1,dp(18)));
@@ -53,16 +53,17 @@ public final class MainActivity extends Activity {
    button(profile,(current.equals(mode.name())?"✓  ":"")+mode.name(),()->{prefs.edit().putString("mode",mode.name()).apply();build();},current.equals(mode.name()));
   }
   LinearLayout tuning=section("HAPTIC SETTINGS");
-  slider(tuning,"Intensity","intensity",65,100,"%");slider(tuning,"Sensitivity","sensitivity",65,100,"%");slider(tuning,"Minimum interval","cooldown",100,500," ms");
+  text(tuning,"Offline AI • Speech and music suppression always active. Bass mode also requires a confirmed effect.",12,muted);
+  slider(tuning,"Intensity","intensity",65,100,"%");slider(tuning,"AI sensitivity","sensitivity",65,100,"%");slider(tuning,"Minimum interval","cooldown",100,500," ms");
   Switch theme=new Switch(this);theme.setText("Dark appearance");theme.setTextColor(fg);theme.setChecked(dark);tuning.addView(theme);theme.setOnCheckedChangeListener((b,c)->{prefs.edit().putBoolean("dark",c).apply();build();});
-  LinearLayout preview=section("TEST EFFECTS");text(preview,haptics.capabilities(),13,muted);
+  LinearLayout preview=section("HAPTIC PREVIEW");text(preview,haptics.capabilities(),13,muted);
   for(Detector.Kind k:Detector.Kind.values())button(preview,k.name(),()->haptics.play(k,prefs.getInt("intensity",65),1),false);
   LinearLayout updates=section("APP UPDATE");
   text(updates,"Installed: "+updater.version(),14,fg);
   button(updates,"Check for updates",()->updater.check(),true);
   button(updates,"Install downloaded update",()->updater.installDownloaded(),false);
   text(updates,"Updates use GitHub Releases. Android may ask for installation permission and confirmation. Settings are retained with the same signing key.",12,muted);
-  text(root,"On-device DSP. No audio storage or upload. Internet is used only for app updates. Labels are estimates.",12,muted);
+  text(root,"On-device YAMNet AI. No audio storage or upload. Internet is used only for app updates. Labels are estimates.",12,muted);
  }
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private GradientDrawable shape(int c,int radius){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));return d;}
