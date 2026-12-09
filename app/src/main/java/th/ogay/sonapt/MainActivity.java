@@ -33,7 +33,7 @@ public final class MainActivity extends Activity {
   getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
   getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(bg);scroll.setFillViewport(true);
-  root=new LinearLayout(this);root.setOrientation(1);
+  root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
   root.setPadding(dp(20),dp(18),dp(20),dp(28));scroll.addView(root);setContentView(scroll);
   scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getSystemWindowInsets();scroll.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
   text(root,"SONAPT",32,fg);text(root,"Don't just hear it. Feel it.",14,muted);
@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private GradientDrawable shape(int c,int radius){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));return d;}
  private TextView text(LinearLayout p,String s,int size,int c){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(c);t.setPadding(0,dp(5),0,dp(5));p.addView(t);return t;}
- private LinearLayout section(String name){LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(dp(16),dp(14),dp(16),dp(14));p.setBackground(shape(surface,24));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);root.addView(p,lp);text(p,name,12,accent);return p;}
+ private LinearLayout section(String name){LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(16),dp(14),dp(16),dp(14));p.setBackground(shape(surface,24));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);root.addView(p,lp);text(p,name,12,accent);return p;}
  private TextView button(LinearLayout p,String label,Runnable action,boolean selected){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextColor(selected?(prefs.getBoolean("dark",true)?bg:Color.WHITE):fg);b.setBackground(shape(selected?accent:(prefs.getBoolean("dark",true)?0xff30423C:0xffE8F0EB),22));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(47));lp.topMargin=dp(7);p.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
  private void slider(LinearLayout p,String name,String key,int def,int max,String unit){int value=prefs.getInt(key,def);TextView title=text(p,name+"  "+value+unit,14,fg);SeekBar bar=new SeekBar(this);bar.setMax(max);bar.setProgress(value);bar.setProgressTintList(ColorStateList.valueOf(accent));bar.setThumbTintList(ColorStateList.valueOf(accent));p.addView(bar);bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int v,boolean user){title.setText(name+"  "+v+unit);if(user)prefs.edit().putInt(key,v).apply();}});}
  private void ask(){

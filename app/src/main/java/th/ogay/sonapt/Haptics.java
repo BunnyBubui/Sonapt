@@ -4,7 +4,7 @@ import android.os.*;
 import android.media.AudioAttributes;
 final class Haptics {
  private final Vibrator v; private final Context context;
- Haptics(Context c){context=c.getApplicationContext();VibratorManager m=Build.VERSION.SDK_INT>=31?c.getSystemService(VibratorManager.class):null;v=m!=null?m.getDefaultVibrator():c.getSystemService(Vibrator.class);}
+ Haptics(Context c){context=c.getApplicationContext();Vibrator resolved=null;if(Build.VERSION.SDK_INT>=31){VibratorManager m=c.getSystemService(VibratorManager.class);if(m!=null)resolved=m.getDefaultVibrator();}v=resolved!=null?resolved:c.getSystemService(Vibrator.class);}
  String capabilities(){return v==null||!v.hasVibrator()?"No vibrator":v.hasAmplitudeControl()?"Amplitude control available":"ON/OFF fallback";}
  void stop(){if(v!=null&&context.checkSelfPermission(android.Manifest.permission.VIBRATE)==android.content.pm.PackageManager.PERMISSION_GRANTED)v.cancel();}
  void play(Detector.Kind k,int intensity,float strength){
