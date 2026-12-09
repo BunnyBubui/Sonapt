@@ -25,6 +25,8 @@ public final class CaptureService extends Service {
  private final java.util.concurrent.ArrayBlockingQueue<HybridEngine.Pulse> pulses=new java.util.concurrent.ArrayBlockingQueue<>(3);
  static volatile long lastDecisionMs=-1,lastInferenceMs=-1;
  static volatile String hapticBackend="Standby";
+ static volatile String impactStatus="Standby",impactHint="—";
+ static volatile int impactRescues=0;
  private volatile int sensitivity=65,intensity=65,gap=80;
  private volatile Detector.Mode mode=Detector.Mode.WUXIA;
  private volatile LabConfig lab=LabConfig.DEFAULT;
@@ -67,7 +69,7 @@ public final class CaptureService extends Service {
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
    haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening • Internal audio":"Listening • Microphone";event="Loading offline AI…";
    settings=getSharedPreferences("settings",MODE_PRIVATE);readSettings();settings.registerOnSharedPreferenceChangeListener(settingsListener);
-   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";modelQueue.clear();pulses.clear();freeWindows.clear();
+   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";impactStatus="Loading";impactHint="—";impactRescues=0;modelQueue.clear();pulses.clear();freeWindows.clear();
    for(int j=0;j<3;j++)freeWindows.offer(new float[Yamnet.WINDOW]);
    hapticWorker=new Thread(this::hapticLoop,"sonapt-haptics");hapticWorker.start();
    modelWorker=new Thread(this::classifyLoop,"sonapt-ai");modelWorker.start();
@@ -83,6 +85,13 @@ public final class CaptureService extends Service {
   android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
   short[] samples=new short[160];float[] ring=new float[Yamnet.WINDOW];int filled=0,pos=0,count=0,hop=0;
   TransientDetector detector=new TransientDetector();
+  ImpactNet impact=null;
+  try{impact=ImpactNet.load(getAssets().open("impactnet.bin"));impactStatus="Synthetic v1 · active";}
+  catch(Exception e){impactStatus="Unavailable · hybrid fallback";}
+  short[] shortRing=new short[ImpactNet.SAMPLES],clip=new short[ImpactNet.SAMPLES];
+  int shortPos=0,shortCount=0,frame=0,due=0;
+  TransientDetector.Onset shortPending=null;
+  LabConfig shortLab=null;Detector.Mode shortMode=null;
   try{
    while(running){
     int n=source.read(samples,filled,samples.length-filled,AudioRecord.READ_BLOCKING);
@@ -90,7 +99,23 @@ public final class CaptureService extends Service {
     if(n==0)continue;filled+=n;if(filled<samples.length)continue;filled=0;
     long now=SystemClock.elapsedRealtime();
     TransientDetector.Onset onset=detector.process(samples,now,lab.dspSensitivity(sensitivity));level=detector.level;
-    if(modelReady&&onset!=null)submit(hybrid.onset(onset,now,gap,mode,sensitivity));
+    frame++;
+    for(short sample:samples){shortRing[shortPos]=sample;shortPos=(shortPos+1)%shortRing.length;}
+    shortCount=Math.min(shortRing.length,shortCount+samples.length);
+    if(impact!=null&&shortPending!=null&&frame>=due){
+     if(shortCount==shortRing.length&&shortMode==mode&&shortLab.equals(lab)){
+      System.arraycopy(shortRing,shortPos,clip,0,clip.length-shortPos);
+      System.arraycopy(shortRing,0,clip,clip.length-shortPos,shortPos);
+      ImpactNet.Prediction hint=impact.predict(clip);
+      impactHint=hint.type().name()+" · "+Math.round(hint.confidence()*100)+"% (prototype)";
+      submit(hybrid.refine(shortPending,hint,now,gap,mode,sensitivity));
+     }
+     shortPending=null;
+    }
+    if(modelReady&&onset!=null){
+     HybridEngine.Pulse pulse=hybrid.onset(onset,now,gap,mode,sensitivity);submit(pulse);
+     if(pulse==null&&impact!=null){shortPending=onset;due=frame+4;shortLab=lab;shortMode=mode;}
+    }
     for(short s:samples){ring[pos]=s/32768f;pos=(pos+1)%ring.length;}
     count=Math.min(ring.length,count+samples.length);hop+=samples.length;
     if(count==ring.length&&hop>=lab.hopSamples()){
@@ -134,7 +159,7 @@ public final class CaptureService extends Service {
     if(now-p.onset()>lab.response().pendingMs)continue;
     synchronized(pulseLock){
      if(running&&intensity>0){
-      if(haptics.play(p.kind(),intensity,p.strength(),p.bass(),p.roughness(),lab)){pulseCount++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();hapticBackend=haptics.backend();}
+      if(haptics.play(p.kind(),intensity,p.strength(),p.bass(),p.roughness(),lab)){pulseCount++;if("ImpactNet + YAMNet".equals(p.path()))impactRescues++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();hapticBackend=haptics.backend();}
      }
     }
    }

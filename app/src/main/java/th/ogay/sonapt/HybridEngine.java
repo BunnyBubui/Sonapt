@@ -8,8 +8,9 @@ public final class HybridEngine {
  private Context context;
  private LabConfig lab=LabConfig.DEFAULT;
  private Detector.Mode profile;
- public synchronized void configure(LabConfig next,Detector.Mode mode){if(!next.equals(lab)||profile!=mode){lab=next;profile=mode;context=null;java.util.Arrays.fill(pending,null);slowKind=null;}}
+ public synchronized void configure(LabConfig next,Detector.Mode mode){if(!next.equals(lab)||profile!=mode){lab=next;profile=mode;context=null;java.util.Arrays.fill(pending,null);java.util.Arrays.fill(hints,null);slowKind=null;}}
  private final TransientDetector.Onset[] pending=new TransientDetector.Onset[8];
+ private final ImpactNet.Prediction[] hints=new ImpactNet.Prediction[8];
  private int cursor;private long lastPulse=-10000,lastSlow=-10000;
  private Detector.Kind slowKind;
  public static final int CONTEXT_MAX_MS=300,PENDING_MAX_MS=260,MIN_GAP_MS=65;
@@ -48,9 +49,29 @@ public final class HybridEngine {
   if(c.music()>=(lab.musicFilter()?.30f:.75f)&&(!o.strong()||c.score()<.52f||c.score()<c.music()+.10f))return false;
   return true;
  }
+ private boolean rescue(Context c,TransientDetector.Onset o,ImpactNet.Prediction hint,Detector.Mode mode){
+  if(c==null||c.kind()==null||hint==null||!o.strong()||lab.response()==LabConfig.Response.PRECISION)return false;
+  if(c.speech()>=.16f||c.music()>=.24f||c.score()<.20f||hint.confidence()<.80f)return false;
+  return switch(hint.type()){
+   case IMPACT,METAL -> c.kind()==Detector.Kind.IMPACT;
+   case SWISH,ENERGY -> mode==Detector.Mode.WUXIA&&(c.kind()==Detector.Kind.SWISH||c.kind()==Detector.Kind.IMPACT);
+   case EXPLOSION -> c.kind()==Detector.Kind.EXPLOSION;
+   case SHOT -> c.kind()==Detector.Kind.SHOT;
+   default -> false;
+  };
+ }
  private Pulse emit(TransientDetector.Onset o,Context c,long now,int gap,Detector.Mode mode,int sensitivity,String path){
-  if(now-lastPulse<lab.effectiveGap(gap)||!permitted(c,o,sensitivity))return null;
+  return emit(o,c,now,gap,mode,sensitivity,path,null);
+ }
+ private Pulse emit(TransientDetector.Onset o,Context c,long now,int gap,Detector.Mode mode,int sensitivity,String path,ImpactNet.Prediction hint){
+  boolean normal=permitted(c,o,sensitivity),extra=rescue(c,o,hint,mode);
+  if(now-lastPulse<lab.effectiveGap(gap)||(!normal&&!extra))return null;
   Detector.Kind k=c.kind();
+  if(extra&&mode==Detector.Mode.WUXIA&&(k==Detector.Kind.IMPACT||k==Detector.Kind.SWISH)){
+   if(hint.type()==ImpactNet.Type.ENERGY&&hint.confidence()>=.85f)k=Detector.Kind.ENERGY;
+   else if(hint.type()==ImpactNet.Type.SWISH)k=Detector.Kind.SWISH;
+  }
+  if(!normal)path="ImpactNet + YAMNet";
   if(mode==Detector.Mode.BASS){if(k==Detector.Kind.SHOT||k==Detector.Kind.SWISH)return null;k=Detector.Kind.BASS;}
   lastPulse=now;lastSlow=now;slowKind=c.kind();return new Pulse(o.time(),k,o.strength(),o.bass(),o.roughness(),path);
  }
@@ -61,7 +82,21 @@ public final class HybridEngine {
      &&context.speech()<.22f&&context.music()<.30f&&context.score()>=lab.response().fastScore){
    Pulse p=emit(o,context,now,gap,mode,sensitivity,"Fast DSP + AI");if(p!=null)return p;
   }
-  pending[cursor]=o;cursor=(cursor+1)%pending.length;return null;
+  pending[cursor]=o;hints[cursor]=null;cursor=(cursor+1)%pending.length;return null;
+ }
+ /** A short prediction attaches only to the exact still-pending onset. */
+ public synchronized Pulse refine(TransientDetector.Onset o,ImpactNet.Prediction hint,long now,int gap,Detector.Mode mode,int sensitivity){
+  for(int i=0;i<pending.length;i++){
+   if(pending[i]!=o)continue;
+   if(now-o.time()>lab.response().pendingMs||o.time()<=lastPulse){pending[i]=null;hints[i]=null;return null;}
+   hints[i]=hint;
+   Context c=context;
+   if(c==null||c.at()<o.time()||now-c.at()>lab.response().contextMs)return null;
+   Pulse p=emit(o,c,now,gap,mode,sensitivity,"AI-confirmed onset",hint);
+   if(p!=null){pending[i]=null;hints[i]=null;}
+   return p;
+  }
+  return null;
  }
  public synchronized Pulse update(Context c,long now,int gap,Detector.Mode mode,int sensitivity,float rms){
   if(context!=null&&c.at()<context.at())return null;
@@ -70,14 +105,14 @@ public final class HybridEngine {
   TransientDetector.Onset chosen=null;int slot=-1;
   for(int i=0;i<pending.length;i++){
    TransientDetector.Onset o=pending[i];if(o==null)continue;
-   if(now-o.time()>lab.response().pendingMs||o.time()<=lastPulse){pending[i]=null;continue;}
+   if(now-o.time()>lab.response().pendingMs||o.time()<=lastPulse){pending[i]=null;hints[i]=null;continue;}
    // A classification window must actually contain the onset to confirm it.
-   if(o.time()>c.at()||!permitted(c,o,sensitivity))continue;
+   if(o.time()>c.at()||(!permitted(c,o,sensitivity)&&!rescue(c,o,hints[i],mode)))continue;
    if(chosen==null||o.time()>chosen.time()){chosen=o;slot=i;}
   }
   if(chosen!=null){
-   Pulse p=emit(chosen,c,now,gap,mode,sensitivity,"AI-confirmed onset");
-   if(p!=null){pending[slot]=null;return p;}
+   Pulse p=emit(chosen,c,now,gap,mode,sensitivity,"AI-confirmed onset",hints[slot]);
+   if(p!=null){pending[slot]=null;hints[slot]=null;return p;}
   }
   // Slow rolling effects do not need a discrete transient. No loudness-only fallback.
   boolean rolling=c.kind()==Detector.Kind.THUNDER||c.kind()==Detector.Kind.EXPLOSION;

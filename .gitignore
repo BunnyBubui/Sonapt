@@ -6,3 +6,5 @@ local.properties
 
 app/src/main/assets/yamnet.tflite
 app/src/main/assets/yamnet_label_list.txt
+
+app/src/main/assets/impactnet.bin

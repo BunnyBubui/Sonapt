@@ -278,6 +278,7 @@ public final class MainActivity extends Activity {
   settingLine(ai,R.drawable.ic_shield,"Speech & music filtering","Speech "+(prefs.getBoolean("lab_speech",true)?"on":"relaxed")+" · Music "+(prefs.getBoolean("lab_music",true)?"on":"relaxed"));
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"Hybrid DSP + YAMNet","10 ms DSP · "+LabPreferences.read(prefs).response().hopMs+" ms AI hop · offline");
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_tune,"Dynamic Haptic Engine",haptics.capabilities());
+  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"ImpactNet prototype","80 ms · synthetic-trained · "+CaptureService.impactStatus);
   space(body,22);sectionTitle("Software update",null);LinearLayout updates=card(body);
   settingLine(updates,R.drawable.ic_update,"Sonapt "+updater.version(),"Installed version");space(updates,13);
   action(updates,"Check for updates",true,()->updater.check());space(updates,8);action(updates,"Install downloaded update",false,()->updater.installDownloaded());space(updates,10);
@@ -297,7 +298,7 @@ public final class MainActivity extends Activity {
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
   detail.setText(active?(CaptureService.internalSource?"Internal audio":"Microphone")+" · "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA")))+" · "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
   aiStatus.setText(active?(CaptureService.modelReady?"AI active":"Loading AI"):"AI standby");
-  event.setText(CaptureService.event);pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session"+(CaptureService.lastDecisionMs>=0?"\nLast dispatch: "+CaptureService.lastDecisionMs+" ms (software)":"")+(CaptureService.lastInferenceMs>=0?" · AI "+CaptureService.lastInferenceMs+" ms":"")+"\nOutput: "+CaptureService.hapticBackend);
+  event.setText(CaptureService.event);pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session"+(CaptureService.lastDecisionMs>=0?"\nLast dispatch: "+CaptureService.lastDecisionMs+" ms (software)":"")+(CaptureService.lastInferenceMs>=0?" · AI "+CaptureService.lastInferenceMs+" ms":"")+"\nOutput: "+CaptureService.hapticBackend+"\nImpactNet: "+CaptureService.impactHint+" · "+CaptureService.impactRescues+" assisted");
   float level=active?CaptureService.level:0f;levelLabel.setText("Input level · "+Math.round(level*100)+"%");
   signal.setReading(level,active,CaptureService.lastHaptic);
   String text=active?"Stop listening":starting?"Starting…":"Start listening";
