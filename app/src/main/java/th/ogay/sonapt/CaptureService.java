@@ -12,6 +12,9 @@ public final class CaptureService extends Service {
  static volatile boolean active=false;
  static volatile String status="Ready",event="No event";
  static volatile float level=0;
+ static volatile boolean internalSource=true,modelReady=false;
+ static volatile int pulseCount=0;
+ static volatile long lastHaptic=0;
  private volatile boolean running;
  private AudioRecord record; private MediaProjection projection; private MediaProjection.Callback callback;
  private Thread worker,modelWorker;private Haptics haptics;
@@ -51,7 +54,7 @@ public final class CaptureService extends Service {
    if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("Audio permission revoked");
    record.startRecording();
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
-   haptics=new Haptics(this);running=true;active=true;status=internal?"Listening • Internal audio":"Listening • Microphone";event="Loading offline AI…";
+   haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening • Internal audio":"Listening • Microphone";event="Loading offline AI…";
    modelQueue.clear();modelWorker=new Thread(this::classifyLoop,"sonapt-ai");modelWorker.start();
    final AudioRecord source=record;worker=new Thread(()->loop(source),"sonapt-dsp");worker.start();
   }catch(Exception ex){status="Error: "+ex.getMessage();stopSelf();}
@@ -82,7 +85,7 @@ public final class CaptureService extends Service {
   SharedPreferences p=getSharedPreferences("settings",MODE_PRIVATE);
   AudioGate gate=new AudioGate();long lastPulse=-10000;
   try(Yamnet model=new Yamnet(this)){
-   if(running)event="AI ready • speech filter on";
+   if(running){modelReady=true;event="AI ready • speech filter on";}
    while(running&&!Thread.currentThread().isInterrupted()){
     AudioWindow window=modelQueue.take();
     if(SystemClock.elapsedRealtime()-window.timestamp()>600)continue;
@@ -93,14 +96,14 @@ public final class CaptureService extends Service {
     if(now-window.timestamp()>700)continue;
     event=d.message();
     if(d.kind()!=null&&now-lastPulse>=Math.max(220,p.getInt("cooldown",100))){
-     synchronized(pulseLock){if(running){haptics.play(d.kind(),p.getInt("intensity",65),d.strength());lastPulse=now;}}
+     synchronized(pulseLock){if(running){int intensity=p.getInt("intensity",65);if(intensity>0){haptics.play(d.kind(),intensity,d.strength());pulseCount++;lastHaptic=now;}lastPulse=now;}}
     }
    }
   }catch(InterruptedException e){Thread.currentThread().interrupt();}
   catch(Exception|LinkageError e){if(running){status="Error: offline AI unavailable";event=String.valueOf(e.getMessage());main.post(this::stopSelf);}}
  }
  @Override public void onDestroy(){
-  synchronized(pulseLock){running=false;active=false;if(haptics!=null)haptics.stop();}
+  synchronized(pulseLock){running=false;active=false;modelReady=false;if(haptics!=null)haptics.stop();}
   if(modelWorker!=null)modelWorker.interrupt();modelQueue.clear();
   if(record!=null){try{record.stop();}catch(Exception ignored){}}
   if(worker!=null){try{worker.join(750);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}}
