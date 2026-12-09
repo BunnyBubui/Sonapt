@@ -1,34 +1,81 @@
 package th.ogay.sonapt;
+
+import android.Manifest;
 import android.content.Context;
-import android.os.*;
+import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
+import android.os.*;
+
 final class Haptics {
- private final Vibrator v; private final Context context;
- Haptics(Context c){context=c.getApplicationContext();Vibrator resolved=null;if(Build.VERSION.SDK_INT>=31){VibratorManager m=c.getSystemService(VibratorManager.class);if(m!=null)resolved=m.getDefaultVibrator();}v=resolved!=null?resolved:c.getSystemService(Vibrator.class);}
- String capabilities(){return v==null||!v.hasVibrator()?"No vibrator":v.hasAmplitudeControl()?"Amplitude control available":"ON/OFF fallback";}
- void stop(){if(v!=null&&context.checkSelfPermission(android.Manifest.permission.VIBRATE)==android.content.pm.PackageManager.PERMISSION_GRANTED)v.cancel();}
- void play(Detector.Kind k,int intensity,float strength){
-  if(v==null||!v.hasVibrator()||intensity<=0||context.checkSelfPermission(android.Manifest.permission.VIBRATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
-  long[] t;int[] a;
-  switch(k){
-   case EXPLOSION:t=new long[]{0,45,65,80,90};a=new int[]{0,255,200,115,45};break;
-   case SHOT:t=new long[]{0,24,20};a=new int[]{0,255,65};break;
-   case SWISH:t=new long[]{0,15,22,30};a=new int[]{0,45,180,65};break;
-   case ENERGY:t=new long[]{0,55,55,55,50,80};a=new int[]{0,35,80,140,255,90};break;
-   case THUNDER:t=new long[]{0,70,60,50,70,90};a=new int[]{0,255,100,190,100,45};break;
-   case BASS:t=new long[]{0,55,45};a=new int[]{0,160,65};break;
-   default:t=new long[]{0,30,22};a=new int[]{0,215,65};
+ private final Context context;
+ private final Vibrator v;
+ private final boolean hasMotor,amplitude,click,thud,quickRise,quickFall;
+ private volatile String lastBackend="Standby";
+ Haptics(Context c){
+  context=c.getApplicationContext();Vibrator resolved=null;
+  if(Build.VERSION.SDK_INT>=31){VibratorManager m=c.getSystemService(VibratorManager.class);if(m!=null)resolved=m.getDefaultVibrator();}
+  v=resolved!=null?resolved:c.getSystemService(Vibrator.class);
+  hasMotor=v!=null&&v.hasVibrator();amplitude=hasMotor&&v.hasAmplitudeControl();
+  boolean a=false,b=false,d=false,e=false;
+  if(hasMotor&&Build.VERSION.SDK_INT>=31){
+   a=v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK);
+   b=v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD);
+   d=v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE);
+   e=v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL);
   }
-  for(int i=1;i<a.length;i++)a[i]=Math.max(1,Math.min(255,Math.round(a[i]*intensity/100f*strength)));
-  VibrationEffect effect;
-  if(v.hasAmplitudeControl())effect=VibrationEffect.createWaveform(t,a,-1);
-  else{
-   long[] pulses=new long[t.length*2-1];
-   for(int i=1;i<t.length;i++){long on=Math.max(1,Math.round(t[i]*a[i]/255f));pulses[i*2-1]=on;pulses[i*2]=t[i]-on;}
-   effect=VibrationEffect.createWaveform(pulses,-1);
+  click=a;thud=b;quickRise=d;quickFall=e;
+ }
+ String capabilities(){
+  if(!hasMotor)return "No vibrator";
+  String result=amplitude?"Amplitude waveform":"Timed-pulse fallback";
+  if(click||thud||quickRise||quickFall){
+   result+=" · Native primitives:";
+   if(click)result+=" Click";
+   if(thud)result+=" Thud";
+   if(quickRise)result+=" Rise";
+   if(quickFall)result+=" Fall";
   }
-  if(context.checkSelfPermission(android.Manifest.permission.VIBRATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+  return result;
+ }
+ String backend(){return lastBackend;}
+ void stop(){if(v!=null&&context.checkSelfPermission(Manifest.permission.VIBRATE)==PackageManager.PERMISSION_GRANTED)v.cancel();}
+ boolean play(Detector.Kind k,int intensity,float strength){
+  float bass=k==Detector.Kind.EXPLOSION||k==Detector.Kind.THUNDER||k==Detector.Kind.BASS?.75f:.30f;
+  float rough=k==Detector.Kind.SHOT||k==Detector.Kind.SWISH?1.2f:.45f;
+  return play(k,intensity,strength,bass,rough);
+ }
+ boolean play(Detector.Kind k,int intensity,float strength,float bass,float roughness){
+  if(!hasMotor||intensity<=0||context.checkSelfPermission(Manifest.permission.VIBRATE)!=PackageManager.PERMISSION_GRANTED)return false;
+  HapticEnvelope.Pattern p=HapticEnvelope.synthesize(k,intensity,strength,bass,roughness);
+  if(!HapticEnvelope.audibleDrive(p))return false;
+  VibrationEffect effect=null;String route="";
+  // Only use hardware composition on API 31+ after per-primitive support checks.
+  // Long rolling effects keep their adjustable decay using a waveform.
+  if(Build.VERSION.SDK_INT>=31&&p.drive()>=.15f){
+   try{
+    float drive=p.drive();
+    if(k==Detector.Kind.SHOT&&click){
+     effect=VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK,drive,0).compose();route="Native click";
+    }else if(k==Detector.Kind.IMPACT&&thud&&p.sharpness()<.60f){
+     effect=VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD,drive,0).compose();route="Native thud";
+    }else if(k==Detector.Kind.IMPACT&&click&&p.sharpness()>=.60f){
+     effect=VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK,drive,0).compose();route="Native impact click";
+    }else if(k==Detector.Kind.SWISH&&quickRise&&quickFall){
+     effect=VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,drive,0).addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,drive*.55f,0).compose();route="Native rise/fall";
+    }
+   }catch(IllegalArgumentException|UnsupportedOperationException ignored){effect=null;}
+  }
+  if(effect==null){
+   if(amplitude){effect=VibrationEffect.createWaveform(p.timings(),p.amplitudes(),-1);route="Dynamic waveform";}
+   else{
+    long[] timed=HapticEnvelope.onOff(p);boolean any=false;for(int i=1;i<timed.length;i+=2)if(timed[i]>0)any=true;
+    if(!any)return false;
+    effect=VibrationEffect.createWaveform(timed,-1);route="Timed-pulse fallback";
+   }
+  }
+  if(context.checkSelfPermission(Manifest.permission.VIBRATE)!=PackageManager.PERMISSION_GRANTED)return false;
   if(Build.VERSION.SDK_INT>=33)v.vibrate(effect,new VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_MEDIA).build());
-  else if(context.checkSelfPermission(android.Manifest.permission.VIBRATE)==android.content.pm.PackageManager.PERMISSION_GRANTED)v.vibrate(effect,new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build());
+  else v.vibrate(effect,new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build());
+  lastBackend=route;return true;
  }
 }

@@ -24,6 +24,7 @@ public final class CaptureService extends Service {
  private final java.util.concurrent.ArrayBlockingQueue<float[]> freeWindows=new java.util.concurrent.ArrayBlockingQueue<>(3);
  private final java.util.concurrent.ArrayBlockingQueue<HybridEngine.Pulse> pulses=new java.util.concurrent.ArrayBlockingQueue<>(3);
  static volatile long lastDecisionMs=-1,lastInferenceMs=-1;
+ static volatile String hapticBackend="Standby";
  private volatile int sensitivity=65,intensity=65,gap=80;
  private volatile Detector.Mode mode=Detector.Mode.WUXIA;
  private SharedPreferences settings;
@@ -65,7 +66,7 @@ public final class CaptureService extends Service {
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
    haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening • Internal audio":"Listening • Microphone";event="Loading offline AI…";
    settings=getSharedPreferences("settings",MODE_PRIVATE);readSettings();settings.registerOnSharedPreferenceChangeListener(settingsListener);
-   lastDecisionMs=-1;lastInferenceMs=-1;modelQueue.clear();pulses.clear();freeWindows.clear();
+   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";modelQueue.clear();pulses.clear();freeWindows.clear();
    for(int j=0;j<3;j++)freeWindows.offer(new float[Yamnet.WINDOW]);
    hapticWorker=new Thread(this::hapticLoop,"sonapt-haptics");hapticWorker.start();
    modelWorker=new Thread(this::classifyLoop,"sonapt-ai");modelWorker.start();
@@ -132,7 +133,7 @@ public final class CaptureService extends Service {
     if(now-p.onset()>HybridEngine.PENDING_MAX_MS)continue;
     synchronized(pulseLock){
      if(running&&intensity>0){
-      haptics.play(p.kind(),intensity,p.strength());pulseCount++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();
+      if(haptics.play(p.kind(),intensity,p.strength(),p.bass(),p.roughness())){pulseCount++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();hapticBackend=haptics.backend();}
      }
     }
    }

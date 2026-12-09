@@ -4,7 +4,7 @@ import java.util.Locale;
  * AI is context, not the amplitude source. Each onset is consumed at most once. */
 public final class HybridEngine {
  public record Context(long at,float speech,float music,Detector.Kind kind,float score,String label){}
- public record Pulse(long onset,Detector.Kind kind,float strength,String path){}
+ public record Pulse(long onset,Detector.Kind kind,float strength,float bass,float roughness,String path){}
  private Context context;
  private final TransientDetector.Onset[] pending=new TransientDetector.Onset[8];
  private int cursor;private long lastPulse=-10000,lastSlow=-10000;
@@ -48,7 +48,7 @@ public final class HybridEngine {
   if(now-lastPulse<Math.max(MIN_GAP_MS,gap)||!permitted(c,o,sensitivity))return null;
   Detector.Kind k=c.kind();
   if(mode==Detector.Mode.BASS){if(k==Detector.Kind.SHOT||k==Detector.Kind.SWISH)return null;k=Detector.Kind.BASS;}
-  lastPulse=now;lastSlow=now;slowKind=c.kind();return new Pulse(o.time(),k,o.strength(),path);
+  lastPulse=now;lastSlow=now;slowKind=c.kind();return new Pulse(o.time(),k,o.strength(),o.bass(),o.roughness(),path);
  }
  public synchronized Pulse onset(TransientDetector.Onset o,long now,int gap,Detector.Mode mode,int sensitivity){
   if(o==null)return null;
@@ -82,7 +82,7 @@ public final class HybridEngine {
      &&now-lastPulse>=Math.max(gap,MIN_GAP_MS)&&(slowKind!=c.kind()||now-lastSlow>=700)){
    Detector.Kind k=mode==Detector.Mode.BASS?Detector.Kind.BASS:c.kind();
    lastPulse=now;lastSlow=now;slowKind=c.kind();
-   return new Pulse(c.at(),k,Math.max(.35f,Math.min(1f,(float)Math.sqrt(rms*3))),"AI rolling effect");
+   return new Pulse(c.at(),k,Math.max(.35f,Math.min(1f,(float)Math.sqrt(rms*3))),.65f,.15f,"AI rolling effect");
   }
   return null;
  }
