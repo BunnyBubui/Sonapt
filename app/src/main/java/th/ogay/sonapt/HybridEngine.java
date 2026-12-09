@@ -1,0 +1,95 @@
+package th.ogay.sonapt;
+import java.util.Locale;
+/** All decision timestamps share the monotonic elapsedRealtime clock.
+ * AI is context, not the amplitude source. Each onset is consumed at most once. */
+public final class HybridEngine {
+ public record Context(long at,float speech,float music,Detector.Kind kind,float score,String label){}
+ public record Pulse(long onset,Detector.Kind kind,float strength,String path){}
+ private Context context;
+ private final TransientDetector.Onset[] pending=new TransientDetector.Onset[8];
+ private int cursor;private long lastPulse=-10000,lastSlow=-10000;
+ private Detector.Kind slowKind;
+ public static final int CONTEXT_MAX_MS=300,PENDING_MAX_MS=260,MIN_GAP_MS=65;
+ public static Context classify(String[] labels,float[] scores,long time,Detector.Mode mode){
+  float speech=0,music=0,best=0;Detector.Kind kind=null;String label="";
+  if(labels.length!=scores.length)return new Context(time,1,1,null,0,"Invalid labels");
+  for(int i=0;i<labels.length;i++){
+   float v=scores[i];if(!Float.isFinite(v)||v<0||v>1)continue;
+   String n=labels[i],l=n.toLowerCase(Locale.ROOT);
+   if(i<44||l.contains("speech")||l.contains("conversation")||l.contains("chatter")||l.contains("narration")||l.contains("shout")||l.contains("scream")||l.contains("laughter")||l.contains("singing"))speech=Math.max(speech,v);
+   if(l.contains("music")||l.contains("drum")||l.contains("musical instrument")||l.equals("percussion")||l.equals("song"))music=Math.max(music,v);
+   Detector.Kind k=kind(n,mode);
+   if(k!=null&&v>best){best=v;kind=k;label=n;}
+  }
+  return new Context(time,speech,music,kind,best,label);
+ }
+ private static Detector.Kind kind(String n,Detector.Mode mode){
+  switch(n){
+   case "Explosion":case "Boom":case "Artillery fire":case "Eruption":return Detector.Kind.EXPLOSION;
+   case "Gunshot, gunfire":case "Machine gun":case "Fusillade":case "Cap gun":case "Firecracker":case "Fireworks":return Detector.Kind.SHOT;
+   case "Thunder":return Detector.Kind.THUNDER;
+   case "Whoosh, swoosh, swish":case "Whip":return mode==Detector.Mode.WUXIA?Detector.Kind.SWISH:null;
+   case "Thump, thud":case "Thunk":case "Bang":case "Slap, smack":case "Whack, thwack":case "Smash, crash":case "Shatter":case "Crash":case "Clang":case "Clink, chink":case "Crack":case "Crushing":case "Breaking":case "Pop":case "Punch":case "Clatter":return Detector.Kind.IMPACT;
+   default:return null;
+  }
+ }
+ private static boolean permitted(Context c,TransientDetector.Onset o,int sensitivity){
+  if(c==null||c.kind()==null)return false;
+  float threshold=.47f-.22f*Math.max(0,Math.min(100,sensitivity))/100f;
+  if(c.kind()==Detector.Kind.IMPACT||c.kind()==Detector.Kind.SWISH)threshold+=.04f;
+  if(!o.strong())threshold+=.10f;
+  if(c.score()<threshold)return false;
+  // Speech and music are vetoes unless there is strong independent effect evidence.
+  if(c.speech()>=.22f&&(!o.strong()||c.score()<.55f||c.score()<c.speech()+.12f))return false;
+  if(c.music()>=.30f&&(!o.strong()||c.score()<.52f||c.score()<c.music()+.10f))return false;
+  return true;
+ }
+ private Pulse emit(TransientDetector.Onset o,Context c,long now,int gap,Detector.Mode mode,int sensitivity,String path){
+  if(now-lastPulse<Math.max(MIN_GAP_MS,gap)||!permitted(c,o,sensitivity))return null;
+  Detector.Kind k=c.kind();
+  if(mode==Detector.Mode.BASS){if(k==Detector.Kind.SHOT||k==Detector.Kind.SWISH)return null;k=Detector.Kind.BASS;}
+  lastPulse=now;lastSlow=now;slowKind=c.kind();return new Pulse(o.time(),k,o.strength(),path);
+ }
+ public synchronized Pulse onset(TransientDetector.Onset o,long now,int gap,Detector.Mode mode,int sensitivity){
+  if(o==null)return null;
+  // Fast path requires a recent positive AI context and a strong fresh onset.
+  if(o.strong()&&context!=null&&now-context.at()>=0&&now-context.at()<=CONTEXT_MAX_MS
+     &&context.speech()<.22f&&context.music()<.30f&&context.score()>=.45f){
+   Pulse p=emit(o,context,now,gap,mode,sensitivity,"Fast DSP + AI");if(p!=null)return p;
+  }
+  pending[cursor]=o;cursor=(cursor+1)%pending.length;return null;
+ }
+ public synchronized Pulse update(Context c,long now,int gap,Detector.Mode mode,int sensitivity,float rms){
+  if(context!=null&&c.at()<context.at())return null;
+  context=c;
+  if(now-c.at()>CONTEXT_MAX_MS)return null;
+  TransientDetector.Onset chosen=null;int slot=-1;
+  for(int i=0;i<pending.length;i++){
+   TransientDetector.Onset o=pending[i];if(o==null)continue;
+   if(now-o.time()>PENDING_MAX_MS||o.time()<=lastPulse){pending[i]=null;continue;}
+   // A classification window must actually contain the onset to confirm it.
+   if(o.time()>c.at()||!permitted(c,o,sensitivity))continue;
+   if(chosen==null||o.time()>chosen.time()){chosen=o;slot=i;}
+  }
+  if(chosen!=null){
+   Pulse p=emit(chosen,c,now,gap,mode,sensitivity,"AI-confirmed onset");
+   if(p!=null){pending[slot]=null;return p;}
+  }
+  // Slow rolling effects do not need a discrete transient. No loudness-only fallback.
+  boolean rolling=c.kind()==Detector.Kind.THUNDER||c.kind()==Detector.Kind.EXPLOSION;
+  if(c.kind()==null||c.score()<.30f){slowKind=null;return null;}
+  if(rolling&&c.score()>=.70f&&c.speech()<.22f&&c.music()<.30f&&rms>.025f
+     &&now-lastPulse>=Math.max(gap,MIN_GAP_MS)&&(slowKind!=c.kind()||now-lastSlow>=700)){
+   Detector.Kind k=mode==Detector.Mode.BASS?Detector.Kind.BASS:c.kind();
+   lastPulse=now;lastSlow=now;slowKind=c.kind();
+   return new Pulse(c.at(),k,Math.max(.35f,Math.min(1f,(float)Math.sqrt(rms*3))),"AI rolling effect");
+  }
+  return null;
+ }
+ public synchronized String message(){
+  if(context==null)return "Waiting for AI context";
+  if(context.speech()>=.22f&&(context.kind()==null||context.score()<context.speech()+.12f))return "Speech blocked";
+  if(context.music()>=.30f&&(context.kind()==null||context.score()<context.music()+.10f))return "Music blocked";
+  return context.kind()==null||context.score()<.25f?"No confirmed effect":context.label()+" • "+Math.round(context.score()*100)+"%";
+ }
+}

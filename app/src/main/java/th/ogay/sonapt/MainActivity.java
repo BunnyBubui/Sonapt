@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
 
  @Override public void onCreate(Bundle saved){
   prefs=getSharedPreferences("settings",MODE_PRIVATE);
+  if(!prefs.getBoolean("hybrid_v05",false)){int previous=prefs.getInt("cooldown",220);prefs.edit().putInt("cooldown",previous==220||previous==100?80:Math.max(65,previous)).putBoolean("hybrid_v05",true).apply();}
   dark=resolveDark();
   setTheme(dark?R.style.SonaptDark:R.style.SonaptLight);
   super.onCreate(saved);
@@ -209,8 +210,8 @@ public final class MainActivity extends Activity {
   divider(tuning);space(tuning,16);
   slider(tuning,"AI sensitivity","Higher detects more effects, with more false positives.","sensitivity",65,0,100,"%");
   divider(tuning);space(tuning,16);
-  slider(tuning,"Minimum interval","Time between automatic vibration requests.","cooldown",220,220,500," ms");
-  space(tuning,5);action(tuning,"Reset tuning",false,()->new AlertDialog.Builder(this).setTitle("Reset haptic tuning?").setMessage("Intensity and AI sensitivity return to 65%, interval to 220 ms.").setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->{prefs.edit().putInt("intensity",65).putInt("sensitivity",65).putInt("cooldown",220).apply();showPage(HAPTICS);}).show());
+  slider(tuning,"Minimum interval","Shorter intervals allow rapid combat impacts.","cooldown",80,65,500," ms");
+  space(tuning,5);action(tuning,"Reset tuning",false,()->new AlertDialog.Builder(this).setTitle("Reset haptic tuning?").setMessage("Intensity and AI sensitivity return to 65%, interval to 80 ms.").setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->{prefs.edit().putInt("intensity",65).putInt("sensitivity",65).putInt("cooldown",80).apply();showPage(HAPTICS);}).show());
   space(body,22);sectionTitle("Effect preview","Tap an effect to feel its vibration pattern.");
   LinearLayout preview=card(body);
   for(Detector.Kind k:Detector.Kind.values()){
@@ -246,7 +247,7 @@ public final class MainActivity extends Activity {
   for(int i=0;i<keys.length;i++){String k=keys[i];option(appearance,names[i],subs[i],icons[i],current.equals(k),()->{prefs.edit().putString("appearance",k).apply();recreate();});if(i<2)space(appearance,8);}
   space(body,22);sectionTitle("Audio intelligence",null);LinearLayout ai=card(body);
   settingLine(ai,R.drawable.ic_shield,"Speech & music filtering","Always on · avoids dialogue-triggered haptics");
-  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"YAMNet • On-device","521 audio classes · 16 kHz · no audio uploads");
+  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"Hybrid DSP + YAMNet","10 ms DSP · 100 ms AI hop · offline");
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_tune,"Vibration hardware",haptics.capabilities());
   space(body,22);sectionTitle("Software update",null);LinearLayout updates=card(body);
   settingLine(updates,R.drawable.ic_update,"Sonapt "+updater.version(),"Installed version");space(updates,13);
@@ -267,7 +268,7 @@ public final class MainActivity extends Activity {
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
   detail.setText(active?(CaptureService.internalSource?"Internal audio":"Microphone")+" · "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA"))):error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
   aiStatus.setText(active?(CaptureService.modelReady?"AI active":"Loading AI"):"AI standby");
-  event.setText(CaptureService.event);pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session");
+  event.setText(CaptureService.event);pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session"+(CaptureService.lastDecisionMs>=0?"\nLast dispatch: "+CaptureService.lastDecisionMs+" ms (software)":"")+(CaptureService.lastInferenceMs>=0?" · AI "+CaptureService.lastInferenceMs+" ms":""));
   float level=active?CaptureService.level:0f;levelLabel.setText("Input level · "+Math.round(level*100)+"%");
   signal.setReading(level,active,CaptureService.lastHaptic);
   String text=active?"Stop listening":starting?"Starting…":"Start listening";

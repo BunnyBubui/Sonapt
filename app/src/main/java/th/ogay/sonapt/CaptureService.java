@@ -17,9 +17,18 @@ public final class CaptureService extends Service {
  static volatile long lastHaptic=0;
  private volatile boolean running;
  private AudioRecord record; private MediaProjection projection; private MediaProjection.Callback callback;
- private Thread worker,modelWorker;private Haptics haptics;
+ private Thread worker,modelWorker,hapticWorker;private Haptics haptics;
  private final java.util.concurrent.ArrayBlockingQueue<AudioWindow> modelQueue=new java.util.concurrent.ArrayBlockingQueue<>(1);
  private final Object pulseLock=new Object();
+ private final HybridEngine hybrid=new HybridEngine();
+ private final java.util.concurrent.ArrayBlockingQueue<float[]> freeWindows=new java.util.concurrent.ArrayBlockingQueue<>(3);
+ private final java.util.concurrent.ArrayBlockingQueue<HybridEngine.Pulse> pulses=new java.util.concurrent.ArrayBlockingQueue<>(3);
+ static volatile long lastDecisionMs=-1,lastInferenceMs=-1;
+ private volatile int sensitivity=65,intensity=65,gap=80;
+ private volatile Detector.Mode mode=Detector.Mode.WUXIA;
+ private SharedPreferences settings;
+ private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener=(p,k)->readSettings();
+ private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.valueOf(settings.getString("mode","WUXIA"));}
  private record AudioWindow(float[] pcm,long timestamp){}
  private final Handler main=new Handler(Looper.getMainLooper());
  @Override public IBinder onBind(Intent i){return null;}
@@ -38,7 +47,7 @@ public final class CaptureService extends Service {
    AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();
    int size=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
    if(size<=0)throw new IllegalStateException("Audio format unavailable");
-   AudioRecord.Builder builder=new AudioRecord.Builder().setAudioFormat(format).setBufferSizeInBytes(Math.max(size,3840));
+   AudioRecord.Builder builder=new AudioRecord.Builder().setAudioFormat(format).setBufferSizeInBytes(Math.max(size,1280));
    if(internal){
     Intent consent=Build.VERSION.SDK_INT>=33?i.getParcelableExtra("consent",Intent.class):i.getParcelableExtra("consent");
     if(consent==null)throw new IllegalStateException("Capture consent required");
@@ -55,56 +64,85 @@ public final class CaptureService extends Service {
    record.startRecording();
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
    haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening • Internal audio":"Listening • Microphone";event="Loading offline AI…";
-   modelQueue.clear();modelWorker=new Thread(this::classifyLoop,"sonapt-ai");modelWorker.start();
+   settings=getSharedPreferences("settings",MODE_PRIVATE);readSettings();settings.registerOnSharedPreferenceChangeListener(settingsListener);
+   lastDecisionMs=-1;lastInferenceMs=-1;modelQueue.clear();pulses.clear();freeWindows.clear();
+   for(int j=0;j<3;j++)freeWindows.offer(new float[Yamnet.WINDOW]);
+   hapticWorker=new Thread(this::hapticLoop,"sonapt-haptics");hapticWorker.start();
+   modelWorker=new Thread(this::classifyLoop,"sonapt-ai");modelWorker.start();
    final AudioRecord source=record;worker=new Thread(()->loop(source),"sonapt-dsp");worker.start();
   }catch(Exception ex){status="Error: "+ex.getMessage();stopSelf();}
   return START_NOT_STICKY;
  }
+ private void submit(HybridEngine.Pulse p){
+  if(p==null||!running)return;
+  if(!pulses.offer(p)){pulses.poll();pulses.offer(p);}
+ }
  private void loop(AudioRecord source){
   android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
-  short[] samples=new short[320];float[] ring=new float[Yamnet.WINDOW];int filled=0,pos=0,count=0,hop=0;
+  short[] samples=new short[160];float[] ring=new float[Yamnet.WINDOW];int filled=0,pos=0,count=0,hop=0;
+  TransientDetector detector=new TransientDetector();
   try{
    while(running){
     int n=source.read(samples,filled,samples.length-filled,AudioRecord.READ_BLOCKING);
     if(n<0){if(running)throw new IllegalStateException("Audio read "+n);break;}
     if(n==0)continue;filled+=n;if(filled<samples.length)continue;filled=0;
-    double energy=0;
-    for(short s:samples){float x=s/32768f;ring[pos]=x;pos=(pos+1)%ring.length;energy+=x*x;}
-    level=(float)Math.min(1,Math.sqrt(energy/samples.length)*4);
+    long now=SystemClock.elapsedRealtime();
+    TransientDetector.Onset onset=detector.process(samples,now,sensitivity);level=detector.level;
+    if(modelReady&&onset!=null)submit(hybrid.onset(onset,now,gap,mode,sensitivity));
+    for(short s:samples){ring[pos]=s/32768f;pos=(pos+1)%ring.length;}
     count=Math.min(ring.length,count+samples.length);hop+=samples.length;
-    if(count==ring.length&&hop>=3200){
-     hop=0;float[] pcm=new float[ring.length];
+    if(count==ring.length&&hop>=1600){
+     hop=0;float[] pcm=freeWindows.poll();
+     if(pcm==null){AudioWindow old=modelQueue.poll();if(old!=null)pcm=old.pcm();}
+     if(pcm==null)continue;
      System.arraycopy(ring,pos,pcm,0,ring.length-pos);System.arraycopy(ring,0,pcm,ring.length-pos,pos);
-     AudioWindow window=new AudioWindow(pcm,SystemClock.elapsedRealtime());
-     if(!modelQueue.offer(window)){modelQueue.poll();modelQueue.offer(window);}
+     AudioWindow window=new AudioWindow(pcm,now);
+     AudioWindow old=modelQueue.poll();if(old!=null)freeWindows.offer(old.pcm());
+     if(!modelQueue.offer(window))freeWindows.offer(pcm);
     }
    }
   }catch(Exception e){if(running){status="Error: "+e.getMessage();main.post(this::stopSelf);}}
  }
  private void classifyLoop(){
-  SharedPreferences p=getSharedPreferences("settings",MODE_PRIVATE);
-  AudioGate gate=new AudioGate();long lastPulse=-10000;
   try(Yamnet model=new Yamnet(this)){
-   if(running){modelReady=true;event="AI ready • speech filter on";}
+   if(running){modelReady=true;event="Hybrid ready • speech filter on";}
+   float[] silence=new float[model.labels.length];
    while(running&&!Thread.currentThread().isInterrupted()){
     AudioWindow window=modelQueue.take();
-    if(SystemClock.elapsedRealtime()-window.timestamp()>600)continue;
-    float rms=0;for(float x:window.pcm())rms+=x*x;rms=(float)Math.sqrt(rms/window.pcm().length);
-    Detector.Mode mode=Detector.Mode.valueOf(p.getString("mode","WUXIA"));
-    AudioGate.Decision d=gate.evaluate(model.labels, rms<.0025f?new float[model.labels.length]:model.classify(window.pcm()),p.getInt("sensitivity",65),mode);
-    long now=SystemClock.elapsedRealtime();
-    if(now-window.timestamp()>700)continue;
-    event=d.message();
-    if(d.kind()!=null&&now-lastPulse>=Math.max(220,p.getInt("cooldown",100))){
-     synchronized(pulseLock){if(running){int intensity=p.getInt("intensity",65);if(intensity>0){haptics.play(d.kind(),intensity,d.strength());pulseCount++;lastHaptic=now;}lastPulse=now;}}
-    }
+    try{
+     long before=SystemClock.elapsedRealtime();if(before-window.timestamp()>180)continue;
+     float rms=0;for(float x:window.pcm())rms+=x*x;rms=(float)Math.sqrt(rms/window.pcm().length);
+     Detector.Mode current=mode;
+     float[] scores=rms<.0025f?silence:model.classify(window.pcm());
+     long now=SystemClock.elapsedRealtime();lastInferenceMs=now-before;
+     if(now-window.timestamp()>HybridEngine.CONTEXT_MAX_MS||current!=mode)continue;
+     HybridEngine.Context context=HybridEngine.classify(model.labels,scores,window.timestamp(),current);
+     submit(hybrid.update(context,now,gap,current,sensitivity,rms));
+     event=hybrid.message();
+    }finally{freeWindows.offer(window.pcm());}
    }
   }catch(InterruptedException e){Thread.currentThread().interrupt();}
   catch(Exception|LinkageError e){if(running){status="Error: offline AI unavailable";event=String.valueOf(e.getMessage());main.post(this::stopSelf);}}
  }
+ private void hapticLoop(){
+  try{
+   android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY);
+   while(running&&!Thread.currentThread().isInterrupted()){
+    HybridEngine.Pulse p=pulses.take();long now=SystemClock.elapsedRealtime();
+    if(now-p.onset()>HybridEngine.PENDING_MAX_MS)continue;
+    synchronized(pulseLock){
+     if(running&&intensity>0){
+      haptics.play(p.kind(),intensity,p.strength());pulseCount++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();
+     }
+    }
+   }
+  }catch(InterruptedException e){Thread.currentThread().interrupt();}
+  catch(Exception e){if(running){status="Error: haptic output";event=String.valueOf(e.getMessage());main.post(this::stopSelf);}}
+ }
  @Override public void onDestroy(){
   synchronized(pulseLock){running=false;active=false;modelReady=false;if(haptics!=null)haptics.stop();}
-  if(modelWorker!=null)modelWorker.interrupt();modelQueue.clear();
+  if(settings!=null)settings.unregisterOnSharedPreferenceChangeListener(settingsListener);
+  if(modelWorker!=null)modelWorker.interrupt();if(hapticWorker!=null)hapticWorker.interrupt();modelQueue.clear();pulses.clear();
   if(record!=null){try{record.stop();}catch(Exception ignored){}}
   if(worker!=null){try{worker.join(750);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}}
   if(record!=null){record.release();record=null;}
