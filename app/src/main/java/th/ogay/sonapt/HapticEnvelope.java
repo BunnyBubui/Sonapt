@@ -8,9 +8,18 @@ public final class HapticEnvelope {
  }
  private static float unit(float x){return Float.isFinite(x)?Math.max(0f,Math.min(1f,x)):0f;}
  public static Pattern synthesize(Detector.Kind kind,int intensity,float strength,float bass,float roughness){
+  return synthesize(kind,intensity,strength,bass,roughness,LabConfig.DEFAULT);
+ }
+ public static Pattern synthesize(Detector.Kind kind,int intensity,float strength,float bass,float roughness,LabConfig lab){
   float master=Math.max(0,Math.min(100,intensity))/100f;
   float energy=unit(strength),low=unit(bass),sharp=unit(roughness/1.5f);
-  float drive=master*(.38f+.62f*(float)Math.sqrt(energy));
+  float exponent=.30f+.004f*lab.range();
+  float energyCurve=.38f+.62f*(float)Math.pow(energy,exponent);
+  float boost=1f;
+  if(kind==Detector.Kind.IMPACT||kind==Detector.Kind.SHOT||kind==Detector.Kind.EXPLOSION)boost*=lab.impactGain();
+  boost*=1f+(lab.bassGain()-1f)*low;
+  float drive=master*Math.min(1f,energyCurve*boost);
+  sharp=unit(sharp+(lab.sharpness()-50)*.008f);
   if(energy==0)drive=0;
   long[] time;float[] shape;
   switch(kind){
@@ -34,9 +43,12 @@ public final class HapticEnvelope {
   if(kind==Detector.Kind.BASS)durationScale=.83f+.20f*energy+.22f*low;
   int[] amp=new int[time.length];
   for(int i=1;i<time.length;i++){
-   time[i]=Math.max(5,Math.round(time[i]*durationScale));
+   float attackScale=i==1?1f-(lab.sharpness()-50)*.006f:1f;
+   float tailScale=i>=2?.65f+.007f*lab.decay():1f;
+   time[i]=Math.max(5,Math.round(time[i]*durationScale*attackScale*tailScale));
    float value=shape[i];
    if(i>1&&kind!=Detector.Kind.SWISH&&kind!=Detector.Kind.ENERGY)value*=.83f+.23f*low;
+   if(i>=2&&lab.decay()!=50)value*=.75f+.005f*lab.decay();
    amp[i]=Math.max(0,Math.min(255,Math.round(255*drive*value)));
   }
   return new Pattern(time,amp,drive,sharp);

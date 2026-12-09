@@ -162,7 +162,7 @@ public final class MainActivity extends Activity {
   profileGrid();
   space(body,18);
   LinearLayout privacy=horizontal();privacy.addView(icon(R.drawable.ic_shield,accent,20));
-  TextView p=label("Offline AI · Speech and music filtering on",12,muted,true);p.setPadding(dp(8),0,0,0);privacy.addView(p,new LinearLayout.LayoutParams(0,-2,1f));body.addView(privacy,lp(-1,-2));
+  TextView p=label("Offline AI · Speech "+(prefs.getBoolean("lab_speech",true)?"on":"relaxed")+" · Music "+(prefs.getBoolean("lab_music",true)?"on":"relaxed"),12,muted,true);p.setPadding(dp(8),0,0,0);privacy.addView(p,new LinearLayout.LayoutParams(0,-2,1f));body.addView(privacy,lp(-1,-2));
  }
  private void renderSources(){
   if(sourceChoices==null)return;
@@ -204,14 +204,40 @@ public final class MainActivity extends Activity {
  private String modeTitle(Detector.Mode m){switch(m){case CINEMA:return "Cinema";case WUXIA:return "Wuxia";case GAMING:return "Gaming";case BASS:return "Bass";default:return "Adaptive";}}
  private String modeDescription(Detector.Mode m){switch(m){case CINEMA:return "Action & thunder";case WUXIA:return "Swords & energy";case GAMING:return "Game effects";case BASS:return "Confirmed impacts";default:return "Mixed content";}}
  private void buildHaptics(){
-  header("Haptics","Make every impact feel right.",false);
+  header("Haptic Lab","Tune your audio-haptic response.",false);
+  sectionTitle("Response mode","Choose how quickly and conservatively effects are detected.");
+  LinearLayout response=card(body);
+  LabConfig config=LabPreferences.read(prefs);
+  for(LabConfig.Response r:LabConfig.Response.values()){
+   String desc;
+   switch(r){case PRECISION:desc="AI confirmation first · stricter filter";break;case IMMERSIVE:desc="More effects · relaxed threshold";break;case ULTRA_FAST:desc="80 ms AI hop · drops late effects";break;default:desc="Balanced accuracy and response";}
+   option(response,r.title,desc,R.drawable.ic_wave,config.response()==r,()->{prefs.edit().putString("response",r.name()).apply();showPage(HAPTICS);});space(response,8);
+  }
+  space(body,20);
   sectionTitle("Tuning",null);LinearLayout tuning=card(body);
   slider(tuning,"Intensity","Dynamic vibration strength","intensity",65,0,100,"%");
   divider(tuning);space(tuning,16);
   slider(tuning,"AI sensitivity","Higher detects more effects, with more false positives.","sensitivity",65,0,100,"%");
   divider(tuning);space(tuning,16);
   slider(tuning,"Minimum interval","Shorter intervals allow rapid combat impacts.","cooldown",80,65,500," ms");
-  space(tuning,5);action(tuning,"Reset tuning",false,()->new AlertDialog.Builder(this).setTitle("Reset haptic tuning?").setMessage("Intensity and AI sensitivity return to 65%, interval to 80 ms.").setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->{prefs.edit().putInt("intensity",65).putInt("sensitivity",65).putInt("cooldown",80).apply();showPage(HAPTICS);}).show());
+  space(body,20);sectionTitle("Advanced shaping","50% is the original v0.6 response.");LinearLayout advanced=card(body);
+  slider(advanced,"Impact boost","Increase or soften punches, shots and explosions.","lab_impact",50,0,100,"%");
+  divider(advanced);space(advanced,12);
+  slider(advanced,"Bass boost","Adjust low-frequency weight.","lab_bass",50,0,100,"%");
+  divider(advanced);space(advanced,12);
+  slider(advanced,"Sharpness","Shorter, crisper attack at higher values.","lab_sharpness",50,0,100,"%");
+  divider(advanced);space(advanced,12);
+  slider(advanced,"Dynamic range","Higher values distinguish weak and strong effects more.","lab_range",50,0,100,"%");
+  divider(advanced);space(advanced,12);
+  slider(advanced,"Decay / sustain","Adjust the length and strength of the tail.","lab_decay",50,0,100,"%");
+  divider(advanced);space(advanced,12);
+  slider(advanced,"Transient sensitivity","Adjust DSP onset detection independently.","lab_transient",50,0,100,"%");
+  space(body,20);sectionTitle("Suppression","Disabling a filter may allow dialogue or music to trigger effects.");
+  LinearLayout filters=card(body);
+  labSwitch(filters,"Speech suppression","lab_speech");space(filters,8);divider(filters);space(filters,8);
+  labSwitch(filters,"Music suppression","lab_music");space(filters,12);
+  add(filters,"Even when relaxed, effects still require AI evidence. Strong dialogue and music retain a safety veto.",12,muted,false);
+  space(body,12);action(body,"Reset Haptic Lab",false,()->new AlertDialog.Builder(this).setTitle("Reset Haptic Lab?").setMessage("Restore Balanced mode, 50% shaping, 65% intensity and AI sensitivity, 80 ms interval and both filters.").setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->{LabPreferences.reset(prefs);showPage(HAPTICS);}).show());
   space(body,22);sectionTitle("Effect preview","Tap to preview the adaptive effect on your motor.");
   LinearLayout preview=card(body);
   for(Detector.Kind k:Detector.Kind.values()){
@@ -220,10 +246,13 @@ public final class MainActivity extends Activity {
    row.addView(icon(R.drawable.ic_play,accent,23));row.setFocusable(true);row.setContentDescription("Preview "+effectTitle(k));row.setOnClickListener(v->{
     if(CaptureService.active){toast("Stop listening to preview an effect.");return;}
     int strength=prefs.getInt("intensity",65);if(strength==0){toast("Increase intensity to preview.");return;}
-    haptics.play(k,strength,1f);
+    haptics.preview(k,strength,LabPreferences.read(prefs));
    });preview.addView(row,lp(-1,-2));if(k!=Detector.Kind.BASS)divider(preview);
   }
   space(body,14);add(body,haptics.capabilities()+" · Preview depends on your device vibration settings.",12,muted,false);
+ }
+ private void labSwitch(LinearLayout parent,String title,String key){
+  Switch toggle=new Switch(this);toggle.setText(title);toggle.setTextColor(fg);toggle.setTextSize(15);toggle.setMinHeight(dp(48));toggle.setChecked(prefs.getBoolean(key,true));parent.addView(toggle,lp(-1,-2));toggle.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean(key,on).apply());
  }
  private String effectTitle(Detector.Kind k){switch(k){case EXPLOSION:return "Explosion";case SHOT:return "Gunshot";case SWISH:return "Sword swish";case ENERGY:return "Energy surge";case IMPACT:return "Impact";case THUNDER:return "Thunder";default:return "Bass pulse";}}
  private String effectDescription(Detector.Kind k){switch(k){case EXPLOSION:return "Strong impact, fading tail";case SHOT:return "Short and sharp";case SWISH:return "Quick rising pulse";case ENERGY:return "Build-up and release";case IMPACT:return "Compact strike";case THUNDER:return "Rolling pulses";default:return "Deep rhythmic pulse";}}
@@ -246,8 +275,8 @@ public final class MainActivity extends Activity {
   int[] icons={R.drawable.ic_settings,R.drawable.ic_sun,R.drawable.ic_moon};
   for(int i=0;i<keys.length;i++){String k=keys[i];option(appearance,names[i],subs[i],icons[i],current.equals(k),()->{prefs.edit().putString("appearance",k).apply();recreate();});if(i<2)space(appearance,8);}
   space(body,22);sectionTitle("Audio intelligence",null);LinearLayout ai=card(body);
-  settingLine(ai,R.drawable.ic_shield,"Speech & music filtering","Always on · avoids dialogue-triggered haptics");
-  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"Hybrid DSP + YAMNet","10 ms DSP · 100 ms AI hop · offline");
+  settingLine(ai,R.drawable.ic_shield,"Speech & music filtering","Speech "+(prefs.getBoolean("lab_speech",true)?"on":"relaxed")+" · Music "+(prefs.getBoolean("lab_music",true)?"on":"relaxed"));
+  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"Hybrid DSP + YAMNet","10 ms DSP · "+LabPreferences.read(prefs).response().hopMs+" ms AI hop · offline");
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_tune,"Dynamic Haptic Engine",haptics.capabilities());
   space(body,22);sectionTitle("Software update",null);LinearLayout updates=card(body);
   settingLine(updates,R.drawable.ic_update,"Sonapt "+updater.version(),"Installed version");space(updates,13);
@@ -266,7 +295,7 @@ public final class MainActivity extends Activity {
   if(page!=LISTEN||status==null)return;
   status.setText(active?"Listening":starting?"Starting…":"Ready");
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
-  detail.setText(active?(CaptureService.internalSource?"Internal audio":"Microphone")+" · "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA"))):error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
+  detail.setText(active?(CaptureService.internalSource?"Internal audio":"Microphone")+" · "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA")))+" · "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
   aiStatus.setText(active?(CaptureService.modelReady?"AI active":"Loading AI"):"AI standby");
   event.setText(CaptureService.event);pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session"+(CaptureService.lastDecisionMs>=0?"\nLast dispatch: "+CaptureService.lastDecisionMs+" ms (software)":"")+(CaptureService.lastInferenceMs>=0?" · AI "+CaptureService.lastInferenceMs+" ms":"")+"\nOutput: "+CaptureService.hapticBackend);
   float level=active?CaptureService.level:0f;levelLabel.setText("Input level · "+Math.round(level*100)+"%");

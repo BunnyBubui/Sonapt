@@ -42,16 +42,24 @@ final class Haptics {
  boolean play(Detector.Kind k,int intensity,float strength){
   float bass=k==Detector.Kind.EXPLOSION||k==Detector.Kind.THUNDER||k==Detector.Kind.BASS?.75f:.30f;
   float rough=k==Detector.Kind.SHOT||k==Detector.Kind.SWISH?1.2f:.45f;
-  return play(k,intensity,strength,bass,rough);
+  return play(k,intensity,strength,bass,rough,LabConfig.DEFAULT);
+ }
+ boolean preview(Detector.Kind k,int intensity,LabConfig lab){
+  float bass=k==Detector.Kind.EXPLOSION||k==Detector.Kind.THUNDER||k==Detector.Kind.BASS?.75f:.30f;
+  float rough=k==Detector.Kind.SHOT||k==Detector.Kind.SWISH?1.2f:.45f;
+  return play(k,intensity,1f,bass,rough,lab);
  }
  boolean play(Detector.Kind k,int intensity,float strength,float bass,float roughness){
+  return play(k,intensity,strength,bass,roughness,LabConfig.DEFAULT);
+ }
+ boolean play(Detector.Kind k,int intensity,float strength,float bass,float roughness,LabConfig lab){
   if(!hasMotor||intensity<=0||context.checkSelfPermission(Manifest.permission.VIBRATE)!=PackageManager.PERMISSION_GRANTED)return false;
-  HapticEnvelope.Pattern p=HapticEnvelope.synthesize(k,intensity,strength,bass,roughness);
+  HapticEnvelope.Pattern p=HapticEnvelope.synthesize(k,intensity,strength,bass,roughness,lab);
   if(!HapticEnvelope.audibleDrive(p))return false;
   VibrationEffect effect=null;String route="";
   // Only use hardware composition on API 31+ after per-primitive support checks.
   // Long rolling effects keep their adjustable decay using a waveform.
-  if(Build.VERSION.SDK_INT>=31&&p.drive()>=.15f){
+  if(Build.VERSION.SDK_INT>=31&&p.drive()>=.15f&&!lab.customEnvelope()){
    try{
     float drive=p.drive();
     if(k==Detector.Kind.SHOT&&click){

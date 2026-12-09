@@ -28,11 +28,12 @@ jobs:
       - name: DSP and AI decision tests
         run: |
           mkdir -p test-out
-          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java app/src/main/java/th/ogay/sonapt/AudioGate.java app/src/main/java/th/ogay/sonapt/TransientDetector.java app/src/main/java/th/ogay/sonapt/HybridEngine.java tests/DetectorTest.java tests/AudioGateTest.java app/src/main/java/th/ogay/sonapt/HapticEnvelope.java tests/HybridEngineTest.java tests/HapticEnvelopeTest.java
+          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java app/src/main/java/th/ogay/sonapt/AudioGate.java app/src/main/java/th/ogay/sonapt/TransientDetector.java app/src/main/java/th/ogay/sonapt/HybridEngine.java tests/DetectorTest.java tests/AudioGateTest.java app/src/main/java/th/ogay/sonapt/HapticEnvelope.java tests/HybridEngineTest.java app/src/main/java/th/ogay/sonapt/LabConfig.java tests/HapticEnvelopeTest.java tests/HapticLabTest.java
           java -cp test-out DetectorTest
           java -cp test-out AudioGateTest
           java -cp test-out HybridEngineTest
           java -cp test-out HapticEnvelopeTest
+          java -cp test-out HapticLabTest
       - name: Build and lint
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease
       - name: Lint diagnostics

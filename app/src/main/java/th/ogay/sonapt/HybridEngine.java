@@ -6,6 +6,9 @@ public final class HybridEngine {
  public record Context(long at,float speech,float music,Detector.Kind kind,float score,String label){}
  public record Pulse(long onset,Detector.Kind kind,float strength,float bass,float roughness,String path){}
  private Context context;
+ private LabConfig lab=LabConfig.DEFAULT;
+ private Detector.Mode profile;
+ public synchronized void configure(LabConfig next,Detector.Mode mode){if(!next.equals(lab)||profile!=mode){lab=next;profile=mode;context=null;java.util.Arrays.fill(pending,null);slowKind=null;}}
  private final TransientDetector.Onset[] pending=new TransientDetector.Onset[8];
  private int cursor;private long lastPulse=-10000,lastSlow=-10000;
  private Detector.Kind slowKind;
@@ -33,19 +36,20 @@ public final class HybridEngine {
    default:return null;
   }
  }
- private static boolean permitted(Context c,TransientDetector.Onset o,int sensitivity){
+ private boolean permitted(Context c,TransientDetector.Onset o,int sensitivity){
   if(c==null||c.kind()==null)return false;
   float threshold=.47f-.22f*Math.max(0,Math.min(100,sensitivity))/100f;
   if(c.kind()==Detector.Kind.IMPACT||c.kind()==Detector.Kind.SWISH)threshold+=.04f;
   if(!o.strong())threshold+=.10f;
+  threshold=Math.max(.25f,threshold+lab.thresholdOffset());
   if(c.score()<threshold)return false;
   // Speech and music are vetoes unless there is strong independent effect evidence.
-  if(c.speech()>=.22f&&(!o.strong()||c.score()<.55f||c.score()<c.speech()+.12f))return false;
-  if(c.music()>=.30f&&(!o.strong()||c.score()<.52f||c.score()<c.music()+.10f))return false;
+  if(c.speech()>=(lab.speechFilter()?.22f:.70f)&&(!o.strong()||c.score()<.55f||c.score()<c.speech()+.12f))return false;
+  if(c.music()>=(lab.musicFilter()?.30f:.75f)&&(!o.strong()||c.score()<.52f||c.score()<c.music()+.10f))return false;
   return true;
  }
  private Pulse emit(TransientDetector.Onset o,Context c,long now,int gap,Detector.Mode mode,int sensitivity,String path){
-  if(now-lastPulse<Math.max(MIN_GAP_MS,gap)||!permitted(c,o,sensitivity))return null;
+  if(now-lastPulse<lab.effectiveGap(gap)||!permitted(c,o,sensitivity))return null;
   Detector.Kind k=c.kind();
   if(mode==Detector.Mode.BASS){if(k==Detector.Kind.SHOT||k==Detector.Kind.SWISH)return null;k=Detector.Kind.BASS;}
   lastPulse=now;lastSlow=now;slowKind=c.kind();return new Pulse(o.time(),k,o.strength(),o.bass(),o.roughness(),path);
@@ -53,8 +57,8 @@ public final class HybridEngine {
  public synchronized Pulse onset(TransientDetector.Onset o,long now,int gap,Detector.Mode mode,int sensitivity){
   if(o==null)return null;
   // Fast path requires a recent positive AI context and a strong fresh onset.
-  if(o.strong()&&context!=null&&now-context.at()>=0&&now-context.at()<=CONTEXT_MAX_MS
-     &&context.speech()<.22f&&context.music()<.30f&&context.score()>=.45f){
+  if(lab.response().fast&&o.strong()&&context!=null&&now-context.at()>=0&&now-context.at()<=lab.response().contextMs
+     &&context.speech()<.22f&&context.music()<.30f&&context.score()>=lab.response().fastScore){
    Pulse p=emit(o,context,now,gap,mode,sensitivity,"Fast DSP + AI");if(p!=null)return p;
   }
   pending[cursor]=o;cursor=(cursor+1)%pending.length;return null;
@@ -62,11 +66,11 @@ public final class HybridEngine {
  public synchronized Pulse update(Context c,long now,int gap,Detector.Mode mode,int sensitivity,float rms){
   if(context!=null&&c.at()<context.at())return null;
   context=c;
-  if(now-c.at()>CONTEXT_MAX_MS)return null;
+  if(now-c.at()>lab.response().contextMs)return null;
   TransientDetector.Onset chosen=null;int slot=-1;
   for(int i=0;i<pending.length;i++){
    TransientDetector.Onset o=pending[i];if(o==null)continue;
-   if(now-o.time()>PENDING_MAX_MS||o.time()<=lastPulse){pending[i]=null;continue;}
+   if(now-o.time()>lab.response().pendingMs||o.time()<=lastPulse){pending[i]=null;continue;}
    // A classification window must actually contain the onset to confirm it.
    if(o.time()>c.at()||!permitted(c,o,sensitivity))continue;
    if(chosen==null||o.time()>chosen.time()){chosen=o;slot=i;}
@@ -79,7 +83,7 @@ public final class HybridEngine {
   boolean rolling=c.kind()==Detector.Kind.THUNDER||c.kind()==Detector.Kind.EXPLOSION;
   if(c.kind()==null||c.score()<.30f){slowKind=null;return null;}
   if(rolling&&c.score()>=.70f&&c.speech()<.22f&&c.music()<.30f&&rms>.025f
-     &&now-lastPulse>=Math.max(gap,MIN_GAP_MS)&&(slowKind!=c.kind()||now-lastSlow>=700)){
+     &&now-lastPulse>=lab.effectiveGap(gap)&&(slowKind!=c.kind()||now-lastSlow>=700)){
    Detector.Kind k=mode==Detector.Mode.BASS?Detector.Kind.BASS:c.kind();
    lastPulse=now;lastSlow=now;slowKind=c.kind();
    return new Pulse(c.at(),k,Math.max(.35f,Math.min(1f,(float)Math.sqrt(rms*3))),.65f,.15f,"AI rolling effect");
@@ -88,8 +92,8 @@ public final class HybridEngine {
  }
  public synchronized String message(){
   if(context==null)return "Waiting for AI context";
-  if(context.speech()>=.22f&&(context.kind()==null||context.score()<context.speech()+.12f))return "Speech blocked";
-  if(context.music()>=.30f&&(context.kind()==null||context.score()<context.music()+.10f))return "Music blocked";
+  if(context.speech()>=(lab.speechFilter()?.22f:.70f)&&(context.kind()==null||context.score()<context.speech()+.12f))return "Speech blocked";
+  if(context.music()>=(lab.musicFilter()?.30f:.75f)&&(context.kind()==null||context.score()<context.music()+.10f))return "Music blocked";
   return context.kind()==null||context.score()<.25f?"No confirmed effect":context.label()+" • "+Math.round(context.score()*100)+"%";
  }
 }

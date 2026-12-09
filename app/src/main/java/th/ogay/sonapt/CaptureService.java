@@ -27,9 +27,10 @@ public final class CaptureService extends Service {
  static volatile String hapticBackend="Standby";
  private volatile int sensitivity=65,intensity=65,gap=80;
  private volatile Detector.Mode mode=Detector.Mode.WUXIA;
+ private volatile LabConfig lab=LabConfig.DEFAULT;
  private SharedPreferences settings;
  private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener=(p,k)->readSettings();
- private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.valueOf(settings.getString("mode","WUXIA"));}
+ private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.valueOf(settings.getString("mode","WUXIA"));lab=LabPreferences.read(settings);hybrid.configure(lab,mode);}
  private record AudioWindow(float[] pcm,long timestamp){}
  private final Handler main=new Handler(Looper.getMainLooper());
  @Override public IBinder onBind(Intent i){return null;}
@@ -88,11 +89,11 @@ public final class CaptureService extends Service {
     if(n<0){if(running)throw new IllegalStateException("Audio read "+n);break;}
     if(n==0)continue;filled+=n;if(filled<samples.length)continue;filled=0;
     long now=SystemClock.elapsedRealtime();
-    TransientDetector.Onset onset=detector.process(samples,now,sensitivity);level=detector.level;
+    TransientDetector.Onset onset=detector.process(samples,now,lab.dspSensitivity(sensitivity));level=detector.level;
     if(modelReady&&onset!=null)submit(hybrid.onset(onset,now,gap,mode,sensitivity));
     for(short s:samples){ring[pos]=s/32768f;pos=(pos+1)%ring.length;}
     count=Math.min(ring.length,count+samples.length);hop+=samples.length;
-    if(count==ring.length&&hop>=1600){
+    if(count==ring.length&&hop>=lab.hopSamples()){
      hop=0;float[] pcm=freeWindows.poll();
      if(pcm==null){AudioWindow old=modelQueue.poll();if(old!=null)pcm=old.pcm();}
      if(pcm==null)continue;
@@ -113,10 +114,10 @@ public final class CaptureService extends Service {
     try{
      long before=SystemClock.elapsedRealtime();if(before-window.timestamp()>180)continue;
      float rms=0;for(float x:window.pcm())rms+=x*x;rms=(float)Math.sqrt(rms/window.pcm().length);
-     Detector.Mode current=mode;
+     Detector.Mode current=mode;LabConfig currentLab=lab;
      float[] scores=rms<.0025f?silence:model.classify(window.pcm());
      long now=SystemClock.elapsedRealtime();lastInferenceMs=now-before;
-     if(now-window.timestamp()>HybridEngine.CONTEXT_MAX_MS||current!=mode)continue;
+     if(now-window.timestamp()>currentLab.response().contextMs||current!=mode||!currentLab.equals(lab))continue;
      HybridEngine.Context context=HybridEngine.classify(model.labels,scores,window.timestamp(),current);
      submit(hybrid.update(context,now,gap,current,sensitivity,rms));
      event=hybrid.message();
@@ -130,10 +131,10 @@ public final class CaptureService extends Service {
    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY);
    while(running&&!Thread.currentThread().isInterrupted()){
     HybridEngine.Pulse p=pulses.take();long now=SystemClock.elapsedRealtime();
-    if(now-p.onset()>HybridEngine.PENDING_MAX_MS)continue;
+    if(now-p.onset()>lab.response().pendingMs)continue;
     synchronized(pulseLock){
      if(running&&intensity>0){
-      if(haptics.play(p.kind(),intensity,p.strength(),p.bass(),p.roughness())){pulseCount++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();hapticBackend=haptics.backend();}
+      if(haptics.play(p.kind(),intensity,p.strength(),p.bass(),p.roughness(),lab)){pulseCount++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();hapticBackend=haptics.backend();}
      }
     }
    }
