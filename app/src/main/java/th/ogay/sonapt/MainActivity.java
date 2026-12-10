@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -33,7 +34,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 public final class MainActivity extends Activity {
- private static final int LISTEN=0,HAPTICS=1,SETTINGS=2;
+ private static final int LISTEN=0,HAPTICS=1,GLOW=2,SETTINGS=3,TABS=4;
  private static final String SPACER="space";
  private int page=LISTEN,pageToken;
  private Palette pal;
@@ -46,15 +47,20 @@ public final class MainActivity extends Activity {
  private LinearLayout shell,body;
  private FrameLayout dockHost,dock;
  private View indicator;
- private final ImageView[] navIcons=new ImageView[3];
- private final TextView[] navCaps=new TextView[3];
- private final float[] navT=new float[3];
+ private final ImageView[] navIcons=new ImageView[TABS];
+ private final TextView[] navCaps=new TextView[TABS];
+ private final float[] navT=new float[TABS];
  private ValueAnimator navAnim,powerAnim,aiAnim;
  private ScrollView scroll;
  private TextView status,detail,event,sourceStatus,aiStatus,pulseStatus,levelLabel,power;
  private GradientDrawable powerBg,aiBg;
  private SignalView signal;
  private LinearLayout sourceChoices;
+ private GlowView glowPreview;
+ private TextView glowAllow;
+ private Boolean glowAllowShown;
+ private List<ChoiceView> profileTiles;
+ private Detector.Mode[] profileModes;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final Runnable refresh=new Runnable(){@Override public void run(){updateLive();handler.postDelayed(this,CaptureService.active&&page==LISTEN?100:500);}};
 
@@ -138,8 +144,8 @@ public final class MainActivity extends Activity {
   indicator.setBackground(shape(selected,26));
   FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(0,-1);ip.setMargins(dp(6),dp(6),0,dp(6));dock.addView(indicator,ip);
   LinearLayout items=horizontal();items.setPadding(dp(6),dp(6),dp(6),dp(6));
-  String[] names={"Listen","Haptics","Settings"};int[] icons={R.drawable.ic_listen,R.drawable.ic_tune,R.drawable.ic_settings};
-  for(int i=0;i<3;i++){
+  String[] names={"Listen","Haptics","Glow","Settings"};int[] icons={R.drawable.ic_listen,R.drawable.ic_tune,R.drawable.ic_glow,R.drawable.ic_settings};
+  for(int i=0;i<TABS;i++){
    final int tab=i;
    LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setMinimumHeight(dp(56));item.setPadding(dp(3),dp(6),dp(3),dp(6));
    navIcons[i]=icon(icons[i],muted,23);item.addView(navIcons[i]);space(item,3);
@@ -153,7 +159,7 @@ public final class MainActivity extends Activity {
   shell.addView(dockHost,lp(-1,-2));
   dock.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)placeIndicator(page);});
  }
- private float itemWidth(){return (dock.getWidth()-dp(12))/3f;}
+ private float itemWidth(){return (dock.getWidth()-dp(12))/(float)TABS;}
  private void placeIndicator(int tab){
   if(dock.getWidth()<=0)return;
   FrameLayout.LayoutParams ip=(FrameLayout.LayoutParams)indicator.getLayoutParams();
@@ -162,13 +168,13 @@ public final class MainActivity extends Activity {
   indicator.setTranslationX(itemWidth()*tab);
  }
  private void applyNav(){
-  for(int i=0;i<3;i++){int c=Palette.mix(muted,accent,navT[i]);navIcons[i].setColorFilter(c);navCaps[i].setTextColor(c);}
+  for(int i=0;i<TABS;i++){int c=Palette.mix(muted,accent,navT[i]);navIcons[i].setColorFilter(c);navCaps[i].setTextColor(c);}
  }
  private void selectNav(int tab,boolean animate){
-  float[] from=navT.clone(),to=new float[3];to[tab]=1f;
+  float[] from=navT.clone(),to=new float[TABS];to[tab]=1f;
   if(navAnim!=null)navAnim.cancel();
   if(!animate||Motion.reduced(this)||dock.getWidth()<=0){
-   for(int i=0;i<3;i++)navT[i]=to[i];
+   for(int i=0;i<TABS;i++)navT[i]=to[i];
    applyNav();placeIndicator(tab);return;
   }
   float fromX=indicator.getTranslationX(),toX=itemWidth()*tab;
@@ -178,17 +184,17 @@ public final class MainActivity extends Activity {
    indicator.setTranslationX(fromX+(toX-fromX)*Motion.POP.getInterpolation(f));
    indicator.setScaleX(1f+.1f*(float)Math.sin(Math.PI*f));
    float c=Motion.EASE.getInterpolation(Math.min(1f,f*1.4f));
-   for(int i=0;i<3;i++)navT[i]=from[i]+(to[i]-from[i])*c;
+   for(int i=0;i<TABS;i++)navT[i]=from[i]+(to[i]-from[i])*c;
    applyNav();
   });
   navAnim.start();
   Motion.pop(navIcons[tab],1.22f);
  }
- private void detachLive(){status=detail=event=sourceStatus=aiStatus=pulseStatus=levelLabel=power=null;signal=null;sourceChoices=null;powerBg=aiBg=null;powerOn=false;aiOn=false;}
+ private void detachLive(){status=detail=event=sourceStatus=aiStatus=pulseStatus=levelLabel=power=null;signal=null;sourceChoices=null;powerBg=aiBg=null;powerOn=false;aiOn=false;glowPreview=null;glowAllow=null;glowAllowShown=null;profileTiles=null;profileModes=null;}
  private void inflate(){
   detachLive();
   scroll.removeAllViews();body=vertical();body.setPadding(dp(20),dp(18),dp(20),dp(24));scroll.addView(body,lp(-1,-2));
-  switch(page){case HAPTICS:buildHaptics();break;case SETTINGS:buildSettings();break;default:buildListen();}
+  switch(page){case HAPTICS:buildHaptics();break;case GLOW:buildGlow();break;case SETTINGS:buildSettings();break;default:buildListen();}
  }
  /** Builds the current page. With [animate] the page slides in a little and its blocks rise one after another. */
  private void buildPage(int dir,long delay,boolean animate){
@@ -340,7 +346,7 @@ public final class MainActivity extends Activity {
  }
  private void profileGrid(LinearLayout parent){
   Detector.Mode[] modes=Detector.Mode.values();String current=prefs.getString("mode","WUXIA");
-  List<ChoiceView> tiles=new ArrayList<>();
+  List<ChoiceView> tiles=new ArrayList<>();profileTiles=tiles;profileModes=modes;
   for(int i=0;i<modes.length;i+=2){
    LinearLayout row=horizontal();
    for(int j=i;j<i+2;j++){
@@ -427,7 +433,7 @@ public final class MainActivity extends Activity {
   PillSwitch sw=new PillSwitch(this,pal);sw.setChecked(prefs.getBoolean(key,def),false);row.addView(sw,lp(dp(50),dp(30)));
   row.setContentDescription(title);row.setFocusable(true);
   row.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName("android.widget.Switch");info.setCheckable(true);info.setChecked(sw.isChecked());}});
-  row.setOnClickListener(v->{boolean on=!sw.isChecked();sw.setChecked(on,true);prefs.edit().putBoolean(key,on).apply();});
+  row.setOnClickListener(v->{boolean on=!sw.isChecked();sw.setChecked(on,true);prefs.edit().putBoolean(key,on).apply();if("glow_color".equals(key)&&glowPreview!=null)glowPreview.setByEffect(on);});
   Motion.press(row,true);parent.addView(row,lp(-1,-2));return sw;
  }
  private String effectTitle(Detector.Kind k){switch(k){case EXPLOSION:return "Explosion";case SHOT:return "Gunshot";case SWISH:return "Sword swish";case ENERGY:return "Energy surge";case IMPACT:return "Impact";case THUNDER:return "Thunder";default:return "Bass pulse";}}
@@ -440,9 +446,77 @@ public final class MainActivity extends Activity {
   parent.addView(bar,lp(-1,dp(44)));
   bar.setListener((v,user)->{
    value.setText(v+suffix);
-   if(user){prefs.edit().putInt(key,v).apply();value.setPivotX(value.getWidth());value.setPivotY(value.getHeight()/2f);Motion.pop(value,1.08f);}
+   if(user){prefs.edit().putInt(key,v).apply();if("glow_strength".equals(key)&&glowPreview!=null)glowPreview.setStrength(v/100f);value.setPivotX(value.getWidth());value.setPivotY(value.getHeight()/2f);Motion.pop(value,1.08f);}
   });
   space(parent,8);
+ }
+
+ // ---------- Glow ----------
+ private void buildGlow(){
+  header("Screen glow","Light that follows the sound.",false);
+  LinearLayout stage=card(body);stage.setPadding(dp(12),dp(12),dp(12),dp(12));
+  glowPreview=new GlowView(this,pal);glowPreview.configure(prefs);
+  stage.addView(glowPreview,lp(-1,dp(142)));space(stage,8);add(stage,"Preview with an explosion",12,muted,false);
+  space(body,12);
+  LinearLayout access=card(body);
+  LinearLayout row=horizontal();row.addView(icon(R.drawable.ic_glow,accent,24));
+  LinearLayout info=vertical();info.setPadding(dp(12),0,0,0);row.addView(info,new LinearLayout.LayoutParams(0,-2,1f));
+  add(info,"Draw over other apps",15,fg,true);space(info,3);add(info,"Lets the glow appear on top of your video app.",12,muted,false);
+  access.addView(row,lp(-1,-2));space(access,12);
+  glowAllow=action(access,"Allow",true,this::askOverlay);glowAllowShown=null;
+  space(body,22);sectionTitle("Style",null);glowStyles(body);
+  space(body,13);sectionTitle("Strength",null);LinearLayout strength=card(body);
+  slider(strength,"Brightness","How bright the light gets.","glow_strength",70,10,100,"%");
+  space(body,16);LinearLayout toggles=card(body);
+  toggleRow(toggles,"Show glow while listening",null,"glow_on",true);space(toggles,8);divider(toggles);space(toggles,8);
+  toggleRow(toggles,"Colour by effect","Each effect gets its own colour.","glow_color",true);space(toggles,8);divider(toggles);space(toggles,8);
+  toggleRow(toggles,"Hide in the Sonapt app","Turns the overlay off while this app is open.","glow_hide",true);
+  space(body,14);add(body,"The glow follows the sound, not the picture. Bar glow needs black bars, so it suits widescreen video in landscape. In portrait it falls back to a soft edge glow.",12,muted,false);
+ }
+ private void glowStyles(LinearLayout parent){
+  String[] keys={"edge","bars","burst"},names={"Edge glow","Bar glow","Burst"},subs={"Whole screen","Black bars","From impact"};
+  int[] icons={R.drawable.ic_glow_edge,R.drawable.ic_glow_bars,R.drawable.ic_glow_burst};
+  String current=prefs.getString("glow_style","edge");
+  List<ChoiceView> tiles=new ArrayList<>();
+  LinearLayout row=horizontal();
+  for(int i=0;i<keys.length;i++){
+   String key=keys[i];
+   ChoiceView tile=new ChoiceView(this,pal,20,surface,true);tile.setOrientation(LinearLayout.VERTICAL);tile.setPadding(dp(12),dp(12),dp(12),dp(12));tile.setMinimumHeight(dp(104));
+   LinearLayout top=horizontal();ImageView ic=icon(icons[i],muted,24);top.addView(ic);top.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));
+   ChoiceView.Mark mark=new ChoiceView.Mark(this,pal,false);top.addView(mark,lp(dp(19),dp(19)));tile.addView(top,lp(-1,-2));
+   space(tile,9);add(tile,names[i],14,fg,true);space(tile,4);add(tile,subs[i],11,muted,false);
+   tile.bind(ic,mark);tile.describe(names[i]);tile.setChosen(current.equals(key),false);tiles.add(tile);
+   tile.setOnClickListener(v->{
+    if(tile.chosen())return;
+    prefs.edit().putString("glow_style",key).apply();
+    for(ChoiceView c:tiles)c.setChosen(c==tile,true);
+    if(glowPreview!=null){glowPreview.setStyle(GlowView.styleIndex(key));glowPreview.fire(Detector.Kind.EXPLOSION,1f);}
+   });
+   Motion.press(tile,true);
+   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1f);p.setMargins(i==0?0:dp(4),0,i==keys.length-1?0:dp(4),0);row.addView(tile,p);
+  }
+  parent.addView(row,lp(-1,-2));
+ }
+ private void askOverlay(){
+  try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+getPackageName())));}
+  catch(Exception e){toast("Allow Sonapt to draw over other apps in system settings");}
+ }
+ /** Keeps the permission button in step with the system setting, which the user changes in another screen. */
+ private void updateGlow(){
+  if(glowAllow==null)return;
+  boolean ok=GlowOverlay.allowed(this);
+  if(glowAllowShown!=null&&glowAllowShown==ok)return;
+  glowAllowShown=ok;
+  glowAllow.setText(ok?"Allowed":"Allow");glowAllow.setTextColor(ok?accent:onAccent);glowAllow.setBackground(ripple(ok?selected:accent,18));
+ }
+ /** Moves the profile tiles when the mode was changed from the notification. */
+ private void syncProfile(){
+  if(profileTiles==null||profileModes==null)return;
+  String current=prefs.getString("mode","WUXIA");
+  for(int i=0;i<profileTiles.size()&&i<profileModes.length;i++){
+   boolean on=profileModes[i].name().equals(current);
+   if(profileTiles.get(i).chosen()!=on)profileTiles.get(i).setChosen(on,true);
+  }
  }
 
  // ---------- Settings ----------
@@ -471,6 +545,10 @@ public final class MainActivity extends Activity {
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"Hybrid DSP + YAMNet","10 ms DSP, "+LabPreferences.read(prefs).response().hopMs+" ms AI hop, offline");
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_tune,"Dynamic Haptic Engine",haptics.capabilities());
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"ImpactNet prototype","80 ms, synthetic-trained, "+CaptureService.impactStatus);
+  if(Build.VERSION.SDK_INT>=36){
+   space(body,22);sectionTitle("Notification",null);LinearLayout note=card(body);
+   toggleRow(note,"Live alert","Shows the mode in the status bar chip, with a button for the next mode. Turn off to get a row of five mode buttons in the notification instead.","live_alert",true);
+  }
   space(body,22);sectionTitle("Performance","Local diagnostics for the current or last session.");LinearLayout perf=card(body);
   toggleRow(perf,"Adaptive idle economy",null,"adaptive_idle",true);
   space(perf,8);add(perf,"Reduces AI window scheduling only during near-silence. Normal audio wakes the engine immediately.",12,muted,false);space(perf,12);
@@ -498,7 +576,9 @@ public final class MainActivity extends Activity {
  // ---------- Live state ----------
  private void updateLive(){
   boolean active=CaptureService.active;if(active)starting=false;if(starting&&SystemClock.elapsedRealtime()-startAt>3500)starting=false;
+  if(page==GLOW){updateGlow();return;}
   if(page!=LISTEN||status==null)return;
+  syncProfile();
   swap(status,active?"Listening":starting?"Starting":"Ready");
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
   swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+", "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA")))+", "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
@@ -536,6 +616,6 @@ public final class MainActivity extends Activity {
  @Override public void onRequestPermissionsResult(int code,String[] p,int[] g){super.onRequestPermissionsResult(code,p,g);if(code==10){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)proceed();else{pending=false;toast("Audio permission required");}}else if(code==11)choose();}
  @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==20){if(result==RESULT_OK&&data!=null)launch(data);else pending=false;}}
  @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("page",page);b.putBoolean("pending",pending);b.putBoolean("starting",starting);b.putLong("startAt",startAt);}
- @Override protected void onResume(){super.onResume();handler.removeCallbacks(refresh);handler.post(refresh);}
- @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
+ @Override protected void onResume(){super.onResume();GlowOverlay.appVisible=true;handler.removeCallbacks(refresh);handler.post(refresh);}
+ @Override protected void onPause(){GlowOverlay.appVisible=false;handler.removeCallbacks(refresh);super.onPause();}
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="2dp" android:paddingBottom="6dp">
+ <TextView android:id="@+id/nm_line" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="8dp" android:textSize="13sp" android:textColor="?android:attr/textColorSecondary"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+  <LinearLayout android:id="@+id/nm_t0" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:gravity="center" android:orientation="vertical" android:background="@drawable/notif_tile_off">
+   <ImageView android:id="@+id/nm_i0" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"/>
+   <TextView android:id="@+id/nm_l0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/nm_t1" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:gravity="center" android:orientation="vertical" android:background="@drawable/notif_tile_off">
+   <ImageView android:id="@+id/nm_i1" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"/>
+   <TextView android:id="@+id/nm_l1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/nm_t2" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:gravity="center" android:orientation="vertical" android:background="@drawable/notif_tile_off">
+   <ImageView android:id="@+id/nm_i2" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"/>
+   <TextView android:id="@+id/nm_l2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/nm_t3" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:gravity="center" android:orientation="vertical" android:background="@drawable/notif_tile_off">
+   <ImageView android:id="@+id/nm_i3" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"/>
+   <TextView android:id="@+id/nm_l3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/nm_t4" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:background="@drawable/notif_tile_off">
+   <ImageView android:id="@+id/nm_i4" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"/>
+   <TextView android:id="@+id/nm_l4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
+  </LinearLayout>
+ </LinearLayout>
+</LinearLayout>

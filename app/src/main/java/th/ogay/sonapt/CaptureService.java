@@ -8,7 +8,7 @@ import android.media.*;
 import android.media.projection.*;
 import android.os.*;
 public final class CaptureService extends Service {
- static final String START="th.ogay.sonapt.START",STOP="th.ogay.sonapt.STOP";
+ static final String START="th.ogay.sonapt.START",STOP="th.ogay.sonapt.STOP",MODE="th.ogay.sonapt.MODE",NEXT="th.ogay.sonapt.NEXT";
  static volatile boolean active=false;
  static volatile String status="Ready",event="No event";
  static volatile float level=0;
@@ -50,21 +50,62 @@ public final class CaptureService extends Service {
  private volatile Detector.Mode mode=Detector.Mode.WUXIA;
  private volatile LabConfig lab=LabConfig.DEFAULT;
  private SharedPreferences settings;
- private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener=(p,k)->readSettings();
+ private volatile GlowOverlay glow;
+ private volatile long lastNotify;
+ private final Runnable endFlash=()->refreshNotification(null);
+ private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener=(p,k)->{readSettings();onSettingChanged(k);};
  private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.valueOf(settings.getString("mode","WUXIA"));lab=LabPreferences.read(settings);adaptiveIdle=settings.getBoolean("adaptive_idle",true);hybrid.configure(lab,mode);}
+ private void onSettingChanged(String key){
+  if(key==null||"mode".equals(key)||"response".equals(key)||"live_alert".equals(key))refreshNotification(null);
+  if(key==null||key.startsWith("glow_"))refreshGlow();
+ }
+ /** Rebuilds the notification so it shows the current mode. [flash] is a short effect name for the chip, or null. */
+ private void refreshNotification(String flash){
+  if(!running)return;
+  lastNotify=SystemClock.elapsedRealtime();
+  try{getSystemService(NotificationManager.class).notify(7,ListenNotification.build(this,internalSource,flash));}catch(Exception ignored){}
+ }
+ /** Briefly shows the effect name in the status bar chip. Limited to about one update a second so Android does not throttle the notification. */
+ private void flashChip(Detector.Kind kind){
+  SharedPreferences s=settings;
+  if(s==null||!ListenNotification.live(s)||SystemClock.elapsedRealtime()-lastNotify<700)return;
+  refreshNotification(GlowFx.look(kind,true).chip());
+  main.removeCallbacks(endFlash);main.postDelayed(endFlash,1100);
+ }
+ /** Puts the glow window up or takes it down to match the settings and the draw-over-apps permission. Main thread only. */
+ private void refreshGlow(){
+  if(!running||settings==null)return;
+  boolean want=GlowOverlay.wanted(settings)&&GlowOverlay.allowed(this);
+  if(want&&glow==null){GlowOverlay g=new GlowOverlay(this);g.show();if(g.shown())glow=g;}
+  else if(!want&&glow!=null){GlowOverlay g=glow;glow=null;g.hide();}
+  else if(glow!=null)glow.refresh();
+ }
+ private void onEffect(HybridEngine.Pulse p){
+  GlowOverlay g=glow;if(g!=null)g.fire(p.kind(),p.strength());
+  flashChip(p.kind());
+ }
+ /** Switches mode from the notification. The settings listener then updates the engine and the notification. */
+ private void changeMode(String name){
+  if(settings==null||name==null)return;
+  try{Detector.Mode.valueOf(name);}catch(IllegalArgumentException e){return;}
+  settings.edit().putString("mode",name).apply();
+ }
  private record AudioWindow(float[] pcm,long timestamp){}
  private final Handler main=new Handler(Looper.getMainLooper());
  @Override public IBinder onBind(Intent i){return null;}
  @Override public int onStartCommand(Intent i,int flags,int id){
+  if(i!=null&&(MODE.equals(i.getAction())||NEXT.equals(i.getAction()))){
+   if(!running||settings==null){stopSelf();return START_NOT_STICKY;}
+   changeMode(MODE.equals(i.getAction())?i.getStringExtra("mode"):ListenNotification.after(ListenNotification.parse(settings.getString("mode","WUXIA"))).name());
+   return START_NOT_STICKY;
+  }
   if(i==null||STOP.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
   if(running)return START_NOT_STICKY;
   boolean internal=i.getBooleanExtra("internal",true);
   try{
    NotificationManager nm=getSystemService(NotificationManager.class);
-   nm.createNotificationChannel(new NotificationChannel("sonapt","Sonapt listening",NotificationManager.IMPORTANCE_LOW));
-   PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-   PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,CaptureService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-   Notification notif=new Notification.Builder(this,"sonapt").setSmallIcon(R.drawable.ic_stat_sonapt).setContentTitle("Sonapt is listening").setContentText(internal?"Internal audio":"Microphone").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
+   nm.createNotificationChannel(new NotificationChannel(ListenNotification.CHANNEL,"Sonapt listening",NotificationManager.IMPORTANCE_LOW));
+   Notification notif=ListenNotification.build(this,internal,null);
    if(Build.VERSION.SDK_INT>=30)startForeground(7,notif,internal?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION:ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
    else startForeground(7,notif,internal?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION:0);
    AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();
@@ -87,7 +128,7 @@ public final class CaptureService extends Service {
    record.startRecording();
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
    haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening to internal audio":"Listening to the microphone";event="Loading offline AI";
-   settings=getSharedPreferences("settings",MODE_PRIVATE);readSettings();settings.registerOnSharedPreferenceChangeListener(settingsListener);
+   settings=getSharedPreferences("settings",MODE_PRIVATE);readSettings();settings.registerOnSharedPreferenceChangeListener(settingsListener);refreshGlow();
    lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";impactStatus="Loading";impactHint="none";impactRescues=0;modelStorage="Loading";powerState="Active";performance=new PerfStats();sessionStart=SystemClock.elapsedRealtime();sessionCpuStart=android.os.Process.getElapsedCpuTime();sessionEnd=0;sessionCpuEnd=0;impactReady=false;impactQueue.clear();freeClips.clear();for(int j=0;j<3;j++)freeClips.offer(new short[ImpactNet.SAMPLES]);modelQueue.clear();pulses.clear();freeWindows.clear();
    for(int j=0;j<3;j++)freeWindows.offer(new float[Yamnet.WINDOW]);
    impactWorker=new Thread(this::impactLoop,"sonapt-impact");impactWorker.start();
@@ -205,6 +246,7 @@ public final class CaptureService extends Service {
    while(running&&!Thread.currentThread().isInterrupted()){
     HybridEngine.Pulse p=pulses.take();long now=SystemClock.elapsedRealtime();
     if(now-p.onset()>lab.response().pendingMs){performance.pulseDrop();continue;}
+    onEffect(p);
     synchronized(pulseLock){
      if(running&&intensity>0){
       if(haptics.play(p.kind(),intensity,p.strength(),p.bass(),p.roughness(),lab)){pulseCount++;if("ImpactNet + YAMNet".equals(p.path()))impactRescues++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();performance.dispatch(lastDecisionMs);hapticBackend=haptics.backend();}
@@ -217,6 +259,8 @@ public final class CaptureService extends Service {
  @Override public void onDestroy(){
   synchronized(pulseLock){running=false;active=false;modelReady=false;impactReady=false;sessionEnd=SystemClock.elapsedRealtime();sessionCpuEnd=android.os.Process.getElapsedCpuTime();powerState="Standby";if(haptics!=null)haptics.stop();}
   if(settings!=null)settings.unregisterOnSharedPreferenceChangeListener(settingsListener);
+  main.removeCallbacks(endFlash);
+  GlowOverlay overlay=glow;glow=null;if(overlay!=null)overlay.hide();
   if(impactWorker!=null)impactWorker.interrupt();impactQueue.clear();if(modelWorker!=null)modelWorker.interrupt();if(hapticWorker!=null)hapticWorker.interrupt();modelQueue.clear();pulses.clear();
   if(record!=null){try{record.stop();}catch(Exception ignored){}}
   if(worker!=null){try{worker.join(750);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}}
