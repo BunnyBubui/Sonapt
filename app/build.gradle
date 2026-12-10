@@ -1,21 +1,45 @@
 plugins { id 'com.android.application' }
+
+// Single source of truth for the release version. CI reads these two lines.
+// Every official release needs a higher appVersionCode than the one before it.
+def appVersionName = '1.0'
+def appVersionCode = 100
+
 android {
  namespace 'th.ogay.sonapt'
  compileSdk 35
  defaultConfig {
   applicationId 'th.ogay.sonapt'; minSdk 29; targetSdk 35
-  versionCode 90
-  versionName '0.9'
+  versionCode appVersionCode
+  versionName appVersionName
   resValue 'string', 'app_name', 'Sonapt'
  }
+ // The test build always uses this fixed key, so a new test APK installs over the old one.
+ // It is a public test key and signs only the .debug package. The official release uses a private key in CI.
+ signingConfigs {
+  debug { storeFile file('debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android'; storeType 'pkcs12' }
+ }
  buildTypes {
-  debug { applicationIdSuffix '.debug'; resValue 'string', 'app_name', 'Sonapt' }
+  debug { applicationIdSuffix '.debug'; resValue 'string', 'app_name', 'Sonapt'; signingConfig signingConfigs.debug }
   release { minifyEnabled false }
  }
  defaultConfig { ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  androidResources { noCompress += ['tflite'] }
  lint { textReport true; textOutput file("$buildDir/reports/lint-results.txt") }
+}
+
+// On CI the test build gets a version code that rises with every run, so it always counts as an update.
+androidComponents {
+ onVariants(selector().withBuildType('debug')) { variant ->
+  def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '0') as int
+  if (run > 0) {
+   variant.outputs.each {
+    it.versionCode.set(10000 + run)
+    it.versionName.set(appVersionName + ' test ' + run)
+   }
+  }
+ }
 }
 
 dependencies {

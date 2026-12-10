@@ -9,10 +9,11 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import java.lang.ref.WeakReference;
 
 /** Short notices drawn by the app itself, in its own colours, instead of the system toast. */
 final class Toaster {
- private static TextView current;
+ private static WeakReference<TextView> current=new WeakReference<>(null);
  private Toaster(){}
 
  static void show(Activity a,String text){show(a,text,2400);}
@@ -22,7 +23,8 @@ final class Toaster {
   Palette p=Palette.current!=null?Palette.current:Palette.of(true);
   float d=a.getResources().getDisplayMetrics().density;
   ViewGroup root=(ViewGroup)a.getWindow().getDecorView();
-  if(current!=null&&current.getParent()!=null)((ViewGroup)current.getParent()).removeView(current);
+  TextView shown=current.get();
+  if(shown!=null&&shown.getParent()!=null)((ViewGroup)shown.getParent()).removeView(shown);
 
   TextView t=new TextView(a);
   t.setText(text);t.setTextColor(p.fg);t.setTextSize(14);t.setIncludeFontPadding(false);t.setLineSpacing(Math.round(2*d),1f);
@@ -37,7 +39,7 @@ final class Toaster {
   if(wi!=null)inset=wi.getSystemWindowInsetBottom();
   FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
   lp.bottomMargin=inset+Math.round(104*d);
-  root.addView(t,lp);current=t;
+  root.addView(t,lp);current=new WeakReference<>(t);
 
   if(!Motion.reduced(a)){
    t.setAlpha(0f);t.setTranslationY(16*d);t.setScaleX(.96f);t.setScaleY(.96f);
@@ -47,7 +49,7 @@ final class Toaster {
    Motion.anim(t).alpha(0f).translationY(8*d).setInterpolator(Motion.EASE).setDuration(Motion.reduced(a)?0:220).withEndAction(()->{
     ViewGroup g=(ViewGroup)t.getParent();
     if(g!=null)g.removeView(t);
-    if(current==t)current=null;
+    if(current.get()==t)current.clear();
    }).start();
   },holdMs);
  }

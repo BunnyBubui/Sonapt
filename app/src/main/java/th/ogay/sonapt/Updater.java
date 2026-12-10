@@ -24,6 +24,8 @@ final class Updater {
  }
  String version(){try{return installed().versionName;}catch(Exception ex){return "Unknown";}}
  private boolean testBuild(){return a.getPackageName().endsWith(".debug");}
+ /** True for the official release package, the only one that updates inside the app. */
+ boolean official(){return !testBuild();}
  private File apk(){return new File(new File(a.getCacheDir(),"updates"),"sonapt.apk");}
  private void notice(String s){Toaster.show(a,s,4200);}
  private Palette pal(){return Palette.current!=null?Palette.current:Palette.of(true);}
@@ -51,16 +53,25 @@ final class Updater {
   }finally{c.disconnect();}
  }
  private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return s.toString();}
- void check(){
-  if(testBuild()){notice("This build uses a development signature. Install the official signed release to enable updates.");return;}
-  notice("Checking GitHub Releases");
+ void check(){check(false);}
+ /** Quiet check when the app opens. It speaks up only when a newer official version exists, at most every 12 hours. */
+ void autoCheck(SharedPreferences prefs){
+  if(testBuild()||!prefs.getBoolean("auto_update",true))return;
+  if(System.currentTimeMillis()-prefs.getLong("update_checked",0)<12L*3600*1000)return;
+  check(true);
+ }
+ private void check(boolean quiet){
+  if(testBuild()){if(!quiet)notice("This is the test build. Install a newer test APK over it, or use the official release to update inside the app.");return;}
+  if(quiet&&busy.get())return;
+  if(!quiet)notice("Checking GitHub Releases");
   work(()->{try{
    JSONObject m=new JSONObject(json(BASE+"latest/download/update.json"));
    long code=m.getLong("versionCode");String version=m.getString("versionName");String sha=m.getString("sha256");
    if(!version.matches("[0-9]+[.][0-9]+([.][0-9]+)?")||!sha.matches("[a-fA-F0-9]{64}"))throw new IOException("Invalid release metadata");
-   if(code<=installed().getLongVersionCode()){ui(()->notice("You already have the latest version"));return;}
+   a.getSharedPreferences("settings",Context.MODE_PRIVATE).edit().putLong("update_checked",System.currentTimeMillis()).apply();
+   if(code<=installed().getLongVersionCode()){if(!quiet)ui(()->notice("You already have the latest version"));return;}
    ui(()->Dialogs.ask(a,pal(),"Sonapt "+version+" available","Download and install over your current version? Your settings will be preserved.","Download","Later",()->download(version,code,sha)));
-  }catch(Exception ex){ui(()->notice("Update check failed: "+ex.getMessage()));}});
+  }catch(Exception ex){if(!quiet)ui(()->notice("Update check failed: "+ex.getMessage()));}});
  }
  private void download(String version,long code,String sha){
   notice("Downloading Sonapt "+version);

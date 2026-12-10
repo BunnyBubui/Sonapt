@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -44,20 +44,23 @@ jobs:
         if: always()
         run: |
           if test -f app/build/reports/lint-results.txt; then cat app/build/reports/lint-results.txt; fi
-      - name: Prepare APK
+      - name: Prepare test APK
         id: version
         run: |
-          version=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
+          version=$(sed -n "s/^def appVersionName = '\([^']*\)'.*/\1/p" app/build.gradle)
           test -n "$version"
-          cp app/build/outputs/apk/debug/app-debug.apk "Sonapt-v$version.apk"
+          name="Sonapt-Test-b${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$name"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          unzip -l "Sonapt-v$version.apk" | grep 'assets/yamnet.tflite'
-          unzip -l "Sonapt-v$version.apk" | grep 'assets/impactnet.bin'
-          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.getinfo("assets/yamnet.tflite").compress_type == zipfile.ZIP_STORED' "Sonapt-v$version.apk"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          unzip -l "$name" | grep 'assets/yamnet.tflite'
+          unzip -l "$name" | grep 'assets/impactnet.bin'
+          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.getinfo("assets/yamnet.tflite").compress_type == zipfile.ZIP_STORED' "$name"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$name" | grep -i 'SHA-256 digest'
       - uses: actions/upload-artifact@v4
         with:
-          name: Sonapt-v${{ steps.version.outputs.version }}-APK
-          path: Sonapt-v*.apk
+          name: Sonapt-Test-build-${{ github.run_number }}
+          path: Sonapt-Test-b*.apk
       - name: Sign official APK if configured
         id: signing
         env:
@@ -65,7 +68,7 @@ jobs:
           SONAPT_PASSWORD: ${{ secrets.SONAPT_SIGNING_PASSWORD }}
         run: |
           if [ -z "$SONAPT_KEY" ] || [ -z "$SONAPT_PASSWORD" ]; then
-            echo "::notice::Official signing not configured; test APK only. See README."
+            echo "::warning::Official signing is not configured, so no official APK or release was made. See README, section One-time official signing."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -73,8 +76,8 @@ jobs:
           key="$RUNNER_TEMP/sonapt.p12"
           trap 'rm -f "$key"' EXIT
           printf '%s' "$SONAPT_KEY" | base64 --decode > "$key"
-          version=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
-          code=$(sed -n 's/^[[:space:]]*versionCode \([0-9]*\).*/\1/p' app/build.gradle)
+          version=$(sed -n "s/^def appVersionName = '\([^']*\)'.*/\1/p" app/build.gradle)
+          code=$(sed -n 's/^def appVersionCode = \([0-9]*\).*/\1/p' app/build.gradle)
           test -n "$version" && test -n "$code"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
@@ -91,8 +94,8 @@ jobs:
           path: |
             Sonapt-v*.apk
             update.json
-      - name: Publish official update
-        if: steps.signing.outputs.ready == 'true'
+      - name: Publish official update (main branch only)
+        if: steps.signing.outputs.ready == 'true' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.signing.outputs.version }}
@@ -101,5 +104,7 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::notice::Version already exists. Increment versionCode and versionName for a new release."
           else
-            gh release create "$tag" "Sonapt-v$VERSION.apk" update.json --target "$GITHUB_SHA" --title "Sonapt $VERSION" --notes "Signed APK. Includes in-app update checks. Device validation pending." --latest
+            notes="docs/release-notes/v$VERSION.md"
+            test -f "$notes" || { echo "Signed APK." > "$RUNNER_TEMP/notes.md"; notes="$RUNNER_TEMP/notes.md"; }
+            gh release create "$tag" "Sonapt-v$VERSION.apk" update.json --target "$GITHUB_SHA" --title "Sonapt $VERSION" --notes-file "$notes" --latest
           fi

@@ -32,12 +32,12 @@ public final class CaptureService extends Service {
   if(mean<0)return "n/a";
   return String.format(java.util.Locale.ROOT,"%.1f ms avg / %s p95 bucket",mean,p95>=1000?"1000+ ms":p95+" ms");
  }
- static String performanceReport(){
+ static String performanceReport(String version){
   PerfStats.Snapshot p=performance.snapshot();
   long end=sessionEnd!=0?sessionEnd:SystemClock.elapsedRealtime(),cpuEnd=sessionEnd!=0?sessionCpuEnd:android.os.Process.getElapsedCpuTime();
   long elapsed=sessionStart==0?0:Math.max(0,end-sessionStart);
   String cpu=elapsed<1000?"n/a":String.format(java.util.Locale.ROOT,"%.1f%% of one CPU core",100.0*Math.max(0,cpuEnd-sessionCpuStart)/elapsed);
-  return "Sonapt 0.9, local session\nDuration: "+elapsed/1000+" s\nProcess CPU average: "+cpu+"\nProcess PSS now: "+String.format(java.util.Locale.ROOT,"%.1f MiB",android.os.Debug.getPss()/1024.0)+"\nModel: "+modelStorage+"\nScheduler: "+powerState+"\nYAMNet: "+p.aiCount()+" runs, "+metric(p.aiMean(),p.aiP95())+"\nSilent bypasses: "+p.silent()+"\nImpactNet: "+p.impactCount()+" runs, "+metric(p.impactMean(),p.impactP95())+"\nDispatch: "+p.dispatchCount()+" requests, "+metric(p.dispatchMean(),p.dispatchP95())+"\nDropped AI windows: "+p.windowDrops()+"\nDropped ImpactNet jobs: "+p.impactDrops()+"\nDropped haptic jobs: "+p.pulseDrops()+"\n\nCPU includes UI and other app work; PSS is a point sample. Dispatch begins at observed onset frame, not physical sound or motor onset. No battery or hardware-latency measurement.";
+  return "Sonapt "+version+", local session\nDuration: "+elapsed/1000+" s\nProcess CPU average: "+cpu+"\nProcess PSS now: "+String.format(java.util.Locale.ROOT,"%.1f MiB",android.os.Debug.getPss()/1024.0)+"\nModel: "+modelStorage+"\nScheduler: "+powerState+"\nYAMNet: "+p.aiCount()+" runs, "+metric(p.aiMean(),p.aiP95())+"\nSilent bypasses: "+p.silent()+"\nImpactNet: "+p.impactCount()+" runs, "+metric(p.impactMean(),p.impactP95())+"\nDispatch: "+p.dispatchCount()+" requests, "+metric(p.dispatchMean(),p.dispatchP95())+"\nDropped AI windows: "+p.windowDrops()+"\nDropped ImpactNet jobs: "+p.impactDrops()+"\nDropped haptic jobs: "+p.pulseDrops()+"\n\nCPU includes UI and other app work; PSS is a point sample. Dispatch begins at observed onset frame, not physical sound or motor onset. No battery or hardware-latency measurement.";
  }
  private final HybridEngine hybrid=new HybridEngine();
  private final java.util.concurrent.ArrayBlockingQueue<float[]> freeWindows=new java.util.concurrent.ArrayBlockingQueue<>(3);

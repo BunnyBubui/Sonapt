@@ -1,6 +1,7 @@
 package th.ogay.sonapt;
 
 import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -18,6 +19,7 @@ import android.widget.LinearLayout;
  * A row or tile that can be chosen. Choosing fades its fill to the selected colour, tints its icon
  * and draws the check mark in with a small pop, so choices change smoothly instead of redrawing the page.
  */
+@SuppressLint("ViewConstructor")
 final class ChoiceView extends LinearLayout {
  private final Palette p;
  private final GradientDrawable bg=new GradientDrawable();

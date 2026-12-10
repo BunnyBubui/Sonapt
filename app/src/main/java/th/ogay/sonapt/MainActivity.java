@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
   if(saved!=null){page=saved.getInt("page",LISTEN);pending=saved.getBoolean("pending",false);starting=saved.getBoolean("starting",false);startAt=saved.getLong("startAt",0);}
   if(page<LISTEN||page>SETTINGS)page=LISTEN;
   palette();buildShell();selectNav(page,false);
+  if(saved==null)handler.postDelayed(()->{if(!isFinishing()&&!isDestroyed())updater.autoCheck(prefs);},3000);
   boolean wipe=ThemeWipe.pending();
   if(saved==null&&!wipe&&!Motion.reduced(this)){
    Intro.play(this,pal,()->{if(isDestroyed())return;buildPage(0,0,true);Motion.rise(dockHost,60,dp(24));});
@@ -556,14 +557,15 @@ public final class MainActivity extends Activity {
   space(body,22);sectionTitle("Software update",null);LinearLayout updates=card(body);
   settingLine(updates,R.drawable.ic_update,"Sonapt "+updater.version(),"Installed version");space(updates,13);
   action(updates,"Check for updates",true,()->updater.check());space(updates,8);action(updates,"Install downloaded update",false,()->updater.installDownloaded());space(updates,10);
-  add(updates,"Android confirms installation. In-place updates require the same package and signing certificate.",12,muted,false);
+  if(updater.official()){space(updates,12);divider(updates);space(updates,12);toggleRow(updates,"Check when Sonapt opens","Looks for a new version at most twice a day. Nothing is downloaded until you agree.","auto_update",true);space(updates,10);}
+  add(updates,updater.official()?"Android confirms installation. In-place updates require the same package and signing certificate.":"This is the test build. To update it, install a newer test APK over it. Updates inside the app are for the official release.",12,muted,false);
   space(body,22);sectionTitle("About",null);LinearLayout about=card(body);
   settingLine(about,R.drawable.ic_listen,"Sonapt","Don't just hear it. Feel it.");space(about,12);divider(about);space(about,12);
   action(about,"GitHub repository",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/BunnyBubui/Sonapt")));}catch(Exception e){toast("Browser unavailable");}});space(about,10);
   add(about,"Audio is processed in memory. No recordings or analytics. Internet is used only when checking or downloading updates.",12,muted,false);
  }
  private void showBenchmark(){
-  String report=CaptureService.performanceReport();
+  String report=CaptureService.performanceReport(updater.version());
   Dialogs.show(this,pal,"Session benchmark",report,true,new String[]{"Copy report","Refresh","Close"},0,i->{
    if(i==0){android.content.ClipboardManager cb=getSystemService(android.content.ClipboardManager.class);if(cb!=null){cb.setPrimaryClip(android.content.ClipData.newPlainText("Sonapt benchmark",report));toast("Benchmark copied");}}
    else if(i==1)showBenchmark();
