@@ -22,17 +22,17 @@ final class ListenNotification {
  static final Detector.Mode[] ORDER=Detector.Mode.values();
  private static final int ACCENT=0xff1AAFC9,PULSE=0xffFF6F61;
  private static final int[] TILE={R.id.nm_t0,R.id.nm_t1,R.id.nm_t2},ICON={R.id.nm_i0,R.id.nm_i1,R.id.nm_i2},LABEL={R.id.nm_l0,R.id.nm_l1,R.id.nm_l2};
- private static final int[] ICON_ON={R.drawable.ic_nm_adaptive_on,R.drawable.ic_nm_wuxiamatic_on,R.drawable.ic_nm_gaming_on};
- private static final int[] ICON_OFF={R.drawable.ic_nm_adaptive_off,R.drawable.ic_nm_wuxiamatic_off,R.drawable.ic_nm_gaming_off};
+ private static final int[] ICON_ON={R.drawable.ic_nm_adaptive_on,R.drawable.ic_nm_wuxia_cinema_on,R.drawable.ic_nm_gaming_on};
+ private static final int[] ICON_OFF={R.drawable.ic_nm_adaptive_off,R.drawable.ic_nm_wuxia_cinema_off,R.drawable.ic_nm_gaming_off};
  private ListenNotification(){}
 
  /** True when the notification is built as a Live Update. Needs Android 16 and the user's Live alert switch. */
  static boolean live(SharedPreferences p){return Build.VERSION.SDK_INT>=36&&p.getBoolean("live_alert",true);}
 
  static Detector.Mode parse(String name){return Detector.Mode.parse(name);}
- static String title(Detector.Mode m){switch(m){case WUXIAMATIC:return "Wuxiamatic";case GAMING:return "Gaming";default:return "Adaptive";}}
+ static String title(Detector.Mode m){switch(m){case WUXIA_CINEMA:return "Wuxia Cinema";case GAMING:return "Gaming";default:return "Adaptive";}}
  /** Chip text. The status bar shows the whole text only when it is under seven characters. */
- static String chip(Detector.Mode m){return m==Detector.Mode.ADAPTIVE?"Auto":m==Detector.Mode.WUXIAMATIC?"Wuxia":title(m);}
+ static String chip(Detector.Mode m){return m==Detector.Mode.ADAPTIVE?"Auto":m==Detector.Mode.WUXIA_CINEMA?"Wuxia":title(m);}
  private static int index(Detector.Mode m){for(int i=0;i<ORDER.length;i++)if(ORDER[i]==m)return i;return 0;}
  static Detector.Mode after(Detector.Mode m){return ORDER[(index(m)+1)%ORDER.length];}
 
@@ -41,7 +41,7 @@ final class ListenNotification {
  /** Builds the notification. [flash] is a short effect name for the chip, or null for the plain mode text. */
  static Notification build(Context c,boolean internal,String flash){
   SharedPreferences p=c.getSharedPreferences("settings",Context.MODE_PRIVATE);
-  Detector.Mode mode=parse(p.getString("mode","WUXIAMATIC"));
+  Detector.Mode mode=parse(p.getString("mode","WUXIA_CINEMA"));
   String source=internal?"Internal audio":"Microphone";
   PendingIntent open=PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   PendingIntent stop=service(c,1,new Intent(c,CaptureService.class).setAction(CaptureService.STOP));

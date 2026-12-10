@@ -9,7 +9,7 @@ public final class ModePolicy {
  public enum Level { OFF, STRICT, NORMAL, STRONG }
  private ModePolicy(){}
 
- //                       Adaptive           Wuxiamatic        Gaming
+ //                       Adaptive           Wuxia Cinema        Gaming
  private static final Level S=Level.STRICT,N=Level.NORMAL,G=Level.STRONG,X=Level.OFF;
  private static final Level[][] TABLE={
   /* EXPLOSION */ {N,G,N},

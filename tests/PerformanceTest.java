@@ -22,11 +22,11 @@ public final class PerformanceTest {
   String[] labels=new String[521];Arrays.fill(labels,"Other");labels[0]="Speech";labels[140]="Music";labels[420]="Explosion";labels[450]="Whoosh, swoosh, swish";labels[451]="Thump, thud";labels[452]="Thunder";
   HybridEngine.LabelIndex index=new HybridEngine.LabelIndex(labels);
   float[] scores=new float[521];scores[0]=.35f;scores[140]=.12f;scores[450]=.9f;scores[451]=.4f;
-  check(index.classify(scores,10,Detector.Mode.WUXIAMATIC).kind()==Detector.Kind.SWISH,"swish label");
+  check(index.classify(scores,10,Detector.Mode.WUXIA_CINEMA).kind()==Detector.Kind.SWISH,"swish label");
   scores[452]=.95f;
   check(index.classify(scores,10,Detector.Mode.GAMING).kind()==Detector.Kind.SWISH,"thunder is off in gaming");
-  check(index.classify(scores,10,Detector.Mode.WUXIAMATIC).kind()==Detector.Kind.THUNDER,"thunder in wuxiamatic");
-  check(index.classify(scores,10,Detector.Mode.WUXIAMATIC).speech()==.35f,"speech unchanged");
+  check(index.classify(scores,10,Detector.Mode.WUXIA_CINEMA).kind()==Detector.Kind.THUNDER,"thunder in wuxia_cinema");
+  check(index.classify(scores,10,Detector.Mode.WUXIA_CINEMA).speech()==.35f,"speech unchanged");
   ImpactNet model=ImpactNet.load(new FileInputStream(args[0]));Random r=new Random(12);short[] clip=new short[ImpactNet.SAMPLES];
   for(int i=0;i<100;i++){
    for(int j=0;j<clip.length;j++)clip[j]=(short)r.nextInt(20000);

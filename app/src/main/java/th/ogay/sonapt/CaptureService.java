@@ -53,7 +53,7 @@ public final class CaptureService extends Service {
  static volatile String impactStatus="Standby",impactHint="none";
  static volatile int impactRescues=0;
  private volatile int sensitivity=65,intensity=65,gap=80;
- private volatile Detector.Mode mode=Detector.Mode.WUXIAMATIC;
+ private volatile Detector.Mode mode=Detector.Mode.WUXIA_CINEMA;
  private volatile LabConfig lab=LabConfig.DEFAULT;
  private SharedPreferences settings;
  private volatile GlowOverlay glow;
@@ -63,7 +63,7 @@ public final class CaptureService extends Service {
  private volatile long lastNotify;
  private final Runnable endFlash=()->refreshNotification(null);
  private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener=(p,k)->{readSettings();onSettingChanged(k);};
- private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.parse(settings.getString("mode","WUXIAMATIC"));lab=LabPreferences.read(settings);adaptiveIdle=settings.getBoolean("adaptive_idle",true);hybrid.configure(lab,mode);}
+ private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.parse(settings.getString("mode","WUXIA_CINEMA"));lab=LabPreferences.read(settings);adaptiveIdle=settings.getBoolean("adaptive_idle",true);hybrid.configure(lab,mode);}
  private void onSettingChanged(String key){
   if(key==null||"mode".equals(key)||"response".equals(key)||"live_alert".equals(key))refreshNotification(null);
   if(key==null||key.startsWith("glow_"))refreshGlow();
@@ -137,7 +137,7 @@ public final class CaptureService extends Service {
  @Override public int onStartCommand(Intent i,int flags,int id){
   if(i!=null&&(MODE.equals(i.getAction())||NEXT.equals(i.getAction()))){
    if(!running||settings==null){stopSelf();return START_NOT_STICKY;}
-   changeMode(MODE.equals(i.getAction())?i.getStringExtra("mode"):ListenNotification.after(ListenNotification.parse(settings.getString("mode","WUXIAMATIC"))).name());
+   changeMode(MODE.equals(i.getAction())?i.getStringExtra("mode"):ListenNotification.after(ListenNotification.parse(settings.getString("mode","WUXIA_CINEMA"))).name());
    return START_NOT_STICKY;
   }
   if(i==null||STOP.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}

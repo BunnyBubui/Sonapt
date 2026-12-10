@@ -5,7 +5,7 @@ public final class AudioGateTest{
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  static AudioGate.Decision eval(AudioGate g,float speech,float music,float exp,float shot,float swish,float thud){
   float[] s=new float[521];s[0]=speech;s[140]=music;s[420]=exp;s[421]=shot;s[453]=swish;s[454]=thud;
-  return g.evaluate(names,s,65,Detector.Mode.WUXIAMATIC);
+  return g.evaluate(names,s,65,Detector.Mode.WUXIA_CINEMA);
  }
  public static void main(String[] a){
   AudioGate g=new AudioGate();
