@@ -147,6 +147,52 @@ public final class HybridEngine {
   }
   return null;
  }
+
+ /** How eagerly a loud jump in the sound is accepted as a hit when the AI did not confirm it in time. */
+ public enum Catch {
+  OFF,NORMAL,HIGH;
+  public static Catch parse(String s){
+   if(s==null)return NORMAL;
+   switch(s.toLowerCase(Locale.ROOT)){case "off":return OFF;case "high":return HIGH;default:return NORMAL;}
+  }
+ }
+ /** The least time between two hits added by the jump rule, so a run of loud drum beats cannot turn into a run of impacts. */
+ public static final int CATCH_GAP_MS=400;
+ private long lastCaught=-10000;
+ private int caughtCount;
+
+ /** How many hits the jump rule has added since this engine was made. */
+ public synchronized int caught(){return caughtCount;}
+
+ /**
+  * The last chance for a hit that the AI did not confirm. Call about every 10 ms from the audio loop.
+  * A pending onset that has waited long enough and jumped clearly above the recent level is played as a plain impact (or a bass rumble when it is mostly low).
+  * It is skipped in Precision response, in modes that have no impact effect, and while the AI hears speech.
+  * Normal accepts only strong jumps and also skips a very musical scene. High also accepts a clear but weaker jump.
+  */
+ public synchronized Pulse catchMissed(long now,int gap,Detector.Mode mode,Catch level){
+  if(level==null||level==Catch.OFF||lab.response()==LabConfig.Response.PRECISION||!ModePolicy.allows(mode,Detector.Kind.IMPACT))return null;
+  Context c=context;
+  if(c!=null&&(c.speech()>=.45f||(level==Catch.NORMAL&&c.music()>=.80f)))return null;
+  if(now-lastPulse<lab.effectiveGap(ModePolicy.gap(mode,gap))||now-lastCaught<CATCH_GAP_MS)return null;
+  int pendingMs=lab.response().pendingMs;
+  long minAge=Math.min(level==Catch.HIGH?140:200,pendingMs-40);
+  TransientDetector.Onset best=null;int slot=-1;
+  for(int i=0;i<pending.length;i++){
+   TransientDetector.Onset o=pending[i];
+   if(o==null||o.time()<=lastPulse)continue;
+   long age=now-o.time();
+   if(age<minAge||age>pendingMs)continue;
+   boolean clear=o.strong()||(level==Catch.HIGH&&o.strength()>=.45f&&o.crest()>=2.2f);
+   if(!clear)continue;
+   if(best==null||o.strength()>best.strength()){best=o;slot=i;}
+  }
+  if(best==null)return null;
+  pending[slot]=null;hints[slot]=null;
+  lastPulse=now;lastSlow=now;lastCaught=now;caughtCount++;
+  Detector.Kind k=best.bass()>=ModePolicy.rumbleShare(mode)?Detector.Kind.BASS:Detector.Kind.IMPACT;
+  return new Pulse(best.time(),k,best.strength(),best.bass(),best.roughness(),"Caught by jump rule");
+ }
  public synchronized String message(){
   if(context==null)return "Waiting for AI context";
   if(context.speech()>=(lab.speechFilter()?.22f:.70f)&&(context.kind()==null||context.score()<context.speech()+.12f))return "Speech blocked";

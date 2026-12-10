@@ -17,15 +17,16 @@ final class GlowOverlay {
  private final WindowManager windows;
  private final SharedPreferences prefs;
  private final PictureColors.History history;
+ private final SoundFollow follow;
  private volatile GlowView view;
  /** How far back a picture frame may be and still count, in milliseconds. Short, so a flash that is already over is not used. */
  private static final long RECENT_MS=250;
 
- /** [history] holds the colours of the picture, or is null when there is no picture to follow. */
- GlowOverlay(Context c,PictureColors.History history){
+ /** [history] holds the colours of the picture, or is null when there is no picture to follow. [follow] holds the recent loudness, or is null when the light keeps fixed shapes. */
+ GlowOverlay(Context c,PictureColors.History history,SoundFollow follow){
   context=c;windows=c.getSystemService(WindowManager.class);
   prefs=c.getSharedPreferences("settings",Context.MODE_PRIVATE);
-  this.history=history;
+  this.history=history;this.follow=follow;
  }
 
  /** Whether Android lets Sonapt draw over other apps. The user grants this in system settings. */
@@ -59,10 +60,18 @@ final class GlowOverlay {
  /** Applies changed settings to the window that is already up. */
  void refresh(){GlowView v=view;if(v!=null)v.configure(prefs);}
 
- /** Lights the screen for one effect. With "Follow the picture" on, the colours come from the last few frames of the video. Safe to call from any thread. */
- void fire(Detector.Kind kind,float strength){
+ /** Whether the light follows how long the sound lasts. On unless the user turned it off. */
+ static boolean followsSound(SharedPreferences p){return p.getBoolean("glow_follow",true);}
+
+ /**
+  * Lights the screen for one effect. With "Follow the picture" on, the colours come from the last few frames of the video.
+  * With "Light follows the sound" on, hits, blasts and energy last as long as the sound does, counted from [onsetMs] on the clock of the audio loop.
+  * Safe to call from any thread.
+  */
+ void fire(Detector.Kind kind,float strength,long onsetMs){
   GlowView v=view;if(v==null)return;
   PictureColors.Scene scene=history!=null&&prefs.getBoolean("glow_video",true)?history.recent(SystemClock.uptimeMillis(),RECENT_MS):null;
-  v.fire(kind,strength,scene);
+  SoundFollow.Track track=follow!=null&&SoundFollow.follows(kind)&&followsSound(prefs)?follow.begin(onsetMs,kind):null;
+  v.fire(kind,strength,scene,track);
  }
 }

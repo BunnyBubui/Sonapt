@@ -45,6 +45,8 @@ final class GlowView extends View {
  private final int[][] sideColor=new int[MAX_EVENTS][4];
  private final int[] ringColor=new int[MAX_EVENTS];
  private final boolean[] picture=new boolean[MAX_EVENTS];
+ // The recorded loudness an effect follows, or null when the effect keeps its own fixed shape.
+ private final SoundFollow.Track[] tracks=new SoundFollow.Track[MAX_EVENTS];
  private final int[] outerC=new int[4],coreC=new int[4];
  private int ringOuterC,ringCoreC;
  private boolean ringOn;
@@ -105,7 +107,13 @@ final class GlowView extends View {
   * Starts the light of one effect. [scene] holds the colours of the picture at this moment, or null to use the effect colours.
   * The colours are taken now and kept for the life of this effect. Safe to call from any thread.
   */
- void fire(Detector.Kind kind,float level,PictureColors.Scene scene){
+ void fire(Detector.Kind kind,float level,PictureColors.Scene scene){fire(kind,level,scene,null);}
+
+ /**
+  * As above, and with a [track] the light follows the loudness of the sound instead of a fixed shape, so a short hit blinks and a long swell stays lit.
+  * A null track keeps the fixed shape of the effect.
+  */
+ void fire(Detector.Kind kind,float level,PictureColors.Scene scene,SoundFollow.Track track){
   if(hidden())return;
   long now=SystemClock.uptimeMillis();
   if(!demo&&!limiter.allow(now))return;
@@ -113,7 +121,7 @@ final class GlowView extends View {
   synchronized(lock){
    int n=0;
    for(int i=0;i<count;i++){
-    if(now-starts[i]>=GlowFx.lifeMs(kinds[i]))continue;
+    if(over(i,now))continue;
     if(n!=i)move(i,n);
     n++;
    }
@@ -122,7 +130,7 @@ final class GlowView extends View {
     for(int i=1;i<count;i++)move(i,i-1);
     count--;
    }
-   kinds[count]=kind;starts[count]=now;
+   kinds[count]=kind;starts[count]=now;tracks[count]=track;
    power[count]=Math.max(.35f,Math.min(1f,.35f+.65f*level));
    boolean pic=scene!=null&&scene.readable();
    picture[count]=pic;
@@ -142,7 +150,14 @@ final class GlowView extends View {
 
  private void move(int from,int to){
   kinds[to]=kinds[from];starts[to]=starts[from];power[to]=power[from];atX[to]=atX[from];atY[to]=atY[from];
-  picture[to]=picture[from];ringColor[to]=ringColor[from];System.arraycopy(sideColor[from],0,sideColor[to],0,4);
+  picture[to]=picture[from];ringColor[to]=ringColor[from];tracks[to]=tracks[from];System.arraycopy(sideColor[from],0,sideColor[to],0,4);
+ }
+
+ /** True once event [i] has finished: when its sound ended for a followed effect, or when its fixed shape ran out. */
+ private boolean over(int i,long now){
+  SoundFollow.Track t=tracks[i];
+  if(t!=null)return t.finished()||now-starts[i]>=t.capMs();
+  return now-starts[i]>=GlowFx.lifeMs(kinds[i]);
  }
 
  @Override protected void onAttachedToWindow(){
@@ -211,19 +226,21 @@ final class GlowView extends View {
   synchronized(lock){
    int n=0;
    for(int i=0;i<count;i++){
-    if(now-starts[i]>=GlowFx.lifeMs(kinds[i]))continue;
+    if(over(i,now))continue;
     if(n!=i)move(i,n);
     n++;
    }
    count=n;
    if(!hidden())for(int i=0;i<count;i++){
-    float age=now-starts[i],level=GlowFx.envelope(kinds[i],age)*power[i]*strength;
+    float age=now-starts[i];
+    float env=tracks[i]!=null?tracks[i].at((long)age):GlowFx.envelope(kinds[i],age);
+    float level=env*power[i]*strength;
     alive=true;
     if(level<=.004f)continue;
     GlowFx.Look look=GlowFx.look(kinds[i],byEffect);
     hues(i,look);
     if(style==BARS){if(!bars(c,w,h,level))edge(c,w,h,level*.6f);}
-    else if(style==BURST)burst(c,w,h,level,age,atX[i]*w,atY[i]*h,power[i]*strength,Math.min(800f,GlowFx.lifeMs(kinds[i])));
+    else if(style==BURST)burst(c,w,h,level,age,atX[i]*w,atY[i]*h,power[i]*strength*(tracks[i]!=null?env:1f),Math.min(800f,GlowFx.lifeMs(kinds[i])));
     else edge(c,w,h,level);
    }
   }

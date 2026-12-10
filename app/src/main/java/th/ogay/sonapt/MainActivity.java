@@ -386,6 +386,16 @@ public final class MainActivity extends Activity {
    option(response,modes,r.title,desc,R.drawable.ic_wave,config.response()==r,()->{prefs.edit().putString("response",r.name()).apply();return true;});space(response,8);
   }
   space(body,20);
+  sectionTitle("Catch every hit","When the AI is unsure under music, a loud sharp jump in the sound can still count as a hit.");
+  LinearLayout catching=card(body);
+  List<ChoiceView> catches=new ArrayList<>();
+  String chosenCatch=HybridEngine.Catch.parse(prefs.getString("catch_hits","normal")).name().toLowerCase(java.util.Locale.ROOT);
+  String[] catchKeys={"off","normal","high"},catchNames={"Off","Normal","High"},catchSubs={"Only hits the AI confirms","Strong jumps only. Skips very musical scenes.","Also clear but weaker jumps. More false hits."};
+  for(int i=0;i<catchKeys.length;i++){
+   String key=catchKeys[i];
+   option(catching,catches,catchNames[i],catchSubs[i],R.drawable.ic_wave,chosenCatch.equals(key),()->{prefs.edit().putString("catch_hits",key).apply();return true;});space(catching,8);
+  }
+  space(body,20);
   sectionTitle("Tuning",null);LinearLayout tuning=card(body);
   slider(tuning,"Intensity","Dynamic vibration strength","intensity",65,0,100,"%");
   divider(tuning);space(tuning,16);
@@ -471,6 +481,7 @@ public final class MainActivity extends Activity {
   space(body,16);LinearLayout toggles=card(body);
   toggleRow(toggles,"Show glow while listening",null,"glow_on",true);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Colour by effect","Each effect gets its own colour.","glow_color",true);space(toggles,8);divider(toggles);space(toggles,8);
+  toggleRow(toggles,"Light follows the sound","A short hit blinks briefly. A long swell stays lit as long as it lasts.","glow_follow",true);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Follow the picture","Takes the light colour from the video on screen. Needs internal audio.","glow_video",true);space(toggles,4);
   pictureNote=add(toggles,CaptureService.pictureStatus(prefs),12,accent,false);pictureNote.setPadding(dp(2),0,dp(2),0);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Hide in the Sonapt app","Turns the overlay off while this app is open.","glow_hide",true);

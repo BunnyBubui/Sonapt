@@ -28,7 +28,7 @@ jobs:
       - name: DSP and AI decision tests
         run: |
           mkdir -p test-out
-          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java app/src/main/java/th/ogay/sonapt/ModePolicy.java tests/ModeTest.java app/src/main/java/th/ogay/sonapt/AudioGate.java app/src/main/java/th/ogay/sonapt/TransientDetector.java app/src/main/java/th/ogay/sonapt/HybridEngine.java tests/DetectorTest.java tests/AudioGateTest.java app/src/main/java/th/ogay/sonapt/HapticEnvelope.java tests/HybridEngineTest.java app/src/main/java/th/ogay/sonapt/LabConfig.java tests/HapticEnvelopeTest.java tests/HapticLabTest.java app/src/main/java/th/ogay/sonapt/ImpactNet.java tools/ImpactNetTrainer.java tests/ImpactNetTest.java app/src/main/java/th/ogay/sonapt/QuietScheduler.java app/src/main/java/th/ogay/sonapt/PerfStats.java tests/PerformanceTest.java app/src/main/java/th/ogay/sonapt/GlowFx.java tests/GlowFxTest.java app/src/main/java/th/ogay/sonapt/PictureColors.java app/src/main/java/th/ogay/sonapt/FlashLimiter.java tests/PictureColorsTest.java
+          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java app/src/main/java/th/ogay/sonapt/ModePolicy.java tests/ModeTest.java app/src/main/java/th/ogay/sonapt/AudioGate.java app/src/main/java/th/ogay/sonapt/TransientDetector.java app/src/main/java/th/ogay/sonapt/HybridEngine.java tests/DetectorTest.java tests/AudioGateTest.java app/src/main/java/th/ogay/sonapt/HapticEnvelope.java tests/HybridEngineTest.java app/src/main/java/th/ogay/sonapt/LabConfig.java tests/HapticEnvelopeTest.java tests/HapticLabTest.java app/src/main/java/th/ogay/sonapt/ImpactNet.java tools/ImpactNetTrainer.java tests/ImpactNetTest.java app/src/main/java/th/ogay/sonapt/QuietScheduler.java app/src/main/java/th/ogay/sonapt/PerfStats.java tests/PerformanceTest.java app/src/main/java/th/ogay/sonapt/GlowFx.java tests/GlowFxTest.java app/src/main/java/th/ogay/sonapt/PictureColors.java app/src/main/java/th/ogay/sonapt/FlashLimiter.java tests/PictureColorsTest.java app/src/main/java/th/ogay/sonapt/SoundFollow.java tests/SoundFollowTest.java
           java -cp test-out ModeTest
           java -cp test-out DetectorTest
           java -cp test-out AudioGateTest
@@ -40,6 +40,7 @@ jobs:
           java -cp test-out PerformanceTest app/src/main/assets/impactnet.bin
           java -cp test-out GlowFxTest
           java -cp test-out PictureColorsTest
+          java -cp test-out SoundFollowTest
       - name: Build and lint
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease
       - name: Lint diagnostics
