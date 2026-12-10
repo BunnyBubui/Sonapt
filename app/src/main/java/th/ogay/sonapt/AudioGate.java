@@ -35,9 +35,9 @@ public final class AudioGate {
   }
   if(music>=.30f&&(best<.70f||best<music+.10f))return reject("Music blocked");
   if(kind==Detector.Kind.SWISH&&best>=.78f)kind=Detector.Kind.ENERGY;
-  if(mode==Detector.Mode.BASS){if(kind==Detector.Kind.SWISH||kind==Detector.Kind.ENERGY||kind==Detector.Kind.SHOT)return reject("Bass mode • effect ignored");kind=Detector.Kind.BASS;}
+  if(mode==Detector.Mode.BASS){if(kind==Detector.Kind.SWISH||kind==Detector.Kind.ENERGY||kind==Detector.Kind.SHOT)return reject("Bass mode, effect ignored");kind=Detector.Kind.BASS;}
   quietWindows=0;
-  String message=label+" • "+Math.round(best*100)+"%";
+  String message=label+" "+Math.round(best*100)+"%";
   if(latched==kind)return new Decision(null,0,message);
   latched=kind;return new Decision(kind,Math.max(.35f,best),message);
  }

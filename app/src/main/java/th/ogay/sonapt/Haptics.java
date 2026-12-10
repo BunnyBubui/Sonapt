@@ -29,7 +29,7 @@ final class Haptics {
   if(!hasMotor)return "No vibrator";
   String result=amplitude?"Amplitude waveform":"Timed-pulse fallback";
   if(click||thud||quickRise||quickFall){
-   result+=" · Native primitives:";
+   result+=". Native primitives:";
    if(click)result+=" Click";
    if(thud)result+=" Thud";
    if(quickRise)result+=" Rise";

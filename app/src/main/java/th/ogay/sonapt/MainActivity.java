@@ -291,7 +291,7 @@ public final class MainActivity extends Activity {
   aiStatus=label("AI standby",11,accent,true);aiStatus.setGravity(Gravity.CENTER);aiStatus.setPadding(dp(9),dp(6),dp(9),dp(6));aiBg=shape(selected,20);aiStatus.setBackground(aiBg);top.addView(aiStatus,lp(-2,-2));hero.addView(top,lp(-1,-2));space(hero,7);
   detail=add(hero,"Start a listening session",13,muted,false);space(hero,12);
   signal=new SignalView(this,pal);hero.addView(signal,lp(-1,dp(214)));
-  levelLabel=label("Input level · 0%",12,muted,true);levelLabel.setGravity(Gravity.CENTER);hero.addView(levelLabel,lp(-1,-2));space(hero,14);
+  levelLabel=label("Input level 0%",12,muted,true);levelLabel.setGravity(Gravity.CENTER);hero.addView(levelLabel,lp(-1,-2));space(hero,14);
   power=action(hero,"Start listening",true,this::toggleCapture);
   powerBg=(GradientDrawable)((RippleDrawable)power.getBackground()).getDrawable(0);
   if(CaptureService.active){powerOn=true;powerBg.setColor(pulse);power.setTextColor(onPulse);aiOn=CaptureService.modelReady;if(aiOn){aiBg.setColor(accent);aiStatus.setTextColor(onAccent);}}
@@ -308,7 +308,7 @@ public final class MainActivity extends Activity {
   LinearLayout profiles=vertical();body.addView(profiles,lp(-1,-2));profileGrid(profiles);
   space(body,18);
   LinearLayout privacy=horizontal();privacy.addView(icon(R.drawable.ic_shield,accent,20));
-  TextView p=label("Offline AI · Speech "+(prefs.getBoolean("lab_speech",true)?"on":"relaxed")+" · Music "+(prefs.getBoolean("lab_music",true)?"on":"relaxed"),12,muted,true);p.setPadding(dp(8),0,0,0);privacy.addView(p,new LinearLayout.LayoutParams(0,-2,1f));body.addView(privacy,lp(-1,-2));
+  TextView p=label("Offline AI, speech "+(prefs.getBoolean("lab_speech",true)?"on":"relaxed")+", music "+(prefs.getBoolean("lab_music",true)?"on":"relaxed"),12,muted,true);p.setPadding(dp(8),0,0,0);privacy.addView(p,new LinearLayout.LayoutParams(0,-2,1f));body.addView(privacy,lp(-1,-2));
  }
  private void renderSources(){
   if(sourceChoices==null)return;
@@ -375,7 +375,7 @@ public final class MainActivity extends Activity {
   List<ChoiceView> modes=new ArrayList<>();
   for(LabConfig.Response r:LabConfig.Response.values()){
    String desc;
-   switch(r){case PRECISION:desc="AI confirmation first · stricter filter";break;case IMMERSIVE:desc="More effects · relaxed threshold";break;case ULTRA_FAST:desc="80 ms AI hop · drops late effects";break;default:desc="Balanced accuracy and response";}
+   switch(r){case PRECISION:desc="AI confirmation first, stricter filter";break;case IMMERSIVE:desc="More effects, relaxed threshold";break;case ULTRA_FAST:desc="80 ms AI hop, drops late effects";break;default:desc="Balanced accuracy and response";}
    option(response,modes,r.title,desc,R.drawable.ic_wave,config.response()==r,()->{prefs.edit().putString("response",r.name()).apply();return true;});space(response,8);
   }
   space(body,20);
@@ -417,7 +417,7 @@ public final class MainActivity extends Activity {
    Motion.press(row,false);
    preview.addView(row,lp(-1,-2));if(k!=Detector.Kind.BASS)divider(preview);
   }
-  space(body,14);add(body,haptics.capabilities()+" · Preview depends on your device vibration settings.",12,muted,false);
+  space(body,14);add(body,haptics.capabilities()+". Preview depends on your device vibration settings.",12,muted,false);
  }
  /** A settings row with a spring switch. The whole row is the touch target. */
  private PillSwitch toggleRow(LinearLayout parent,String title,String sub,String key,boolean def){
@@ -467,10 +467,10 @@ public final class MainActivity extends Activity {
   toggleRow(feel,"Reduce motion","Skip animations and the opening screen.","reduce_motion",false);space(feel,8);divider(feel);space(feel,8);
   toggleRow(feel,"Touch feedback","A soft tap on buttons. Off while Sonapt is listening.","ui_haptics",true);
   space(body,22);sectionTitle("Audio intelligence",null);LinearLayout ai=card(body);
-  settingLine(ai,R.drawable.ic_shield,"Speech & music filtering","Speech "+(prefs.getBoolean("lab_speech",true)?"on":"relaxed")+" · Music "+(prefs.getBoolean("lab_music",true)?"on":"relaxed"));
-  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"Hybrid DSP + YAMNet","10 ms DSP · "+LabPreferences.read(prefs).response().hopMs+" ms AI hop · offline");
+  settingLine(ai,R.drawable.ic_shield,"Speech & music filtering","Speech "+(prefs.getBoolean("lab_speech",true)?"on":"relaxed")+", music "+(prefs.getBoolean("lab_music",true)?"on":"relaxed"));
+  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"Hybrid DSP + YAMNet","10 ms DSP, "+LabPreferences.read(prefs).response().hopMs+" ms AI hop, offline");
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_tune,"Dynamic Haptic Engine",haptics.capabilities());
-  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"ImpactNet prototype","80 ms · synthetic-trained · "+CaptureService.impactStatus);
+  space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"ImpactNet prototype","80 ms, synthetic-trained, "+CaptureService.impactStatus);
   space(body,22);sectionTitle("Performance","Local diagnostics for the current or last session.");LinearLayout perf=card(body);
   toggleRow(perf,"Adaptive idle economy",null,"adaptive_idle",true);
   space(perf,8);add(perf,"Reduces AI window scheduling only during near-silence. Normal audio wakes the engine immediately.",12,muted,false);space(perf,12);
@@ -499,16 +499,16 @@ public final class MainActivity extends Activity {
  private void updateLive(){
   boolean active=CaptureService.active;if(active)starting=false;if(starting&&SystemClock.elapsedRealtime()-startAt>3500)starting=false;
   if(page!=LISTEN||status==null)return;
-  swap(status,active?"Listening":starting?"Starting…":"Ready");
+  swap(status,active?"Listening":starting?"Starting":"Ready");
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
-  swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+" · "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA")))+" · "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
+  swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+", "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA")))+", "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
   swap(aiStatus,active?(CaptureService.modelReady?"AI active":"Loading AI"):"AI standby");
   setAiStyle(active&&CaptureService.modelReady);
   flash(event,String.valueOf(CaptureService.event));
-  pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session"+(CaptureService.lastDecisionMs>=0?"\nLast dispatch: "+CaptureService.lastDecisionMs+" ms (software)":"")+(CaptureService.lastInferenceMs>=0?" · AI "+CaptureService.lastInferenceMs+" ms":"")+"\nOutput: "+CaptureService.hapticBackend+"\nImpactNet: "+CaptureService.impactHint+" · "+CaptureService.impactRescues+" assisted"+"\nScheduler: "+CaptureService.powerState);
-  float level=active?CaptureService.level:0f;levelLabel.setText("Input level · "+Math.round(level*100)+"%");
+  pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session"+(CaptureService.lastDecisionMs>=0?"\nLast dispatch: "+CaptureService.lastDecisionMs+" ms (software)":"")+(CaptureService.lastInferenceMs>=0?", AI "+CaptureService.lastInferenceMs+" ms":"")+"\nOutput: "+CaptureService.hapticBackend+"\nImpactNet: "+CaptureService.impactHint+", "+CaptureService.impactRescues+" assisted"+"\nScheduler: "+CaptureService.powerState);
+  float level=active?CaptureService.level:0f;levelLabel.setText("Input level "+Math.round(level*100)+"%");
   signal.setReading(level,active,CaptureService.lastHaptic);
-  String text=active?"Stop listening":starting?"Starting…":"Start listening";
+  String text=active?"Stop listening":starting?"Starting":"Start listening";
   if(!text.contentEquals(power.getText()))power.setText(text);
   setPowerStyle(active);
   power.setEnabled(!starting&&!pending);power.setAlpha(power.isEnabled()?1f:.65f);

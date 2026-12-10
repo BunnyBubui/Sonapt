@@ -146,6 +146,6 @@ public final class HybridEngine {
   if(context==null)return "Waiting for AI context";
   if(context.speech()>=(lab.speechFilter()?.22f:.70f)&&(context.kind()==null||context.score()<context.speech()+.12f))return "Speech blocked";
   if(context.music()>=(lab.musicFilter()?.30f:.75f)&&(context.kind()==null||context.score()<context.music()+.10f))return "Music blocked";
-  return context.kind()==null||context.score()<.25f?"No confirmed effect":context.label()+" • "+Math.round(context.score()*100)+"%";
+  return context.kind()==null||context.score()<.25f?"No confirmed effect":context.label()+" "+Math.round(context.score()*100)+"%";
  }
 }

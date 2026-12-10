@@ -29,22 +29,22 @@ public final class CaptureService extends Service {
  static volatile String modelStorage="Standby",powerState="Standby";
  private record ImpactJob(short[] pcm,TransientDetector.Onset onset,LabConfig lab,Detector.Mode mode){}
  private static String metric(double mean,long p95){
-  if(mean<0)return "—";
+  if(mean<0)return "n/a";
   return String.format(java.util.Locale.ROOT,"%.1f ms avg / %s p95 bucket",mean,p95>=1000?"1000+ ms":p95+" ms");
  }
  static String performanceReport(){
   PerfStats.Snapshot p=performance.snapshot();
   long end=sessionEnd!=0?sessionEnd:SystemClock.elapsedRealtime(),cpuEnd=sessionEnd!=0?sessionCpuEnd:android.os.Process.getElapsedCpuTime();
   long elapsed=sessionStart==0?0:Math.max(0,end-sessionStart);
-  String cpu=elapsed<1000?"—":String.format(java.util.Locale.ROOT,"%.1f%% of one CPU core",100.0*Math.max(0,cpuEnd-sessionCpuStart)/elapsed);
-  return "Sonapt 0.9 • local session\nDuration: "+elapsed/1000+" s\nProcess CPU average: "+cpu+"\nProcess PSS now: "+String.format(java.util.Locale.ROOT,"%.1f MiB",android.os.Debug.getPss()/1024.0)+"\nModel: "+modelStorage+"\nScheduler: "+powerState+"\nYAMNet: "+p.aiCount()+" runs, "+metric(p.aiMean(),p.aiP95())+"\nSilent bypasses: "+p.silent()+"\nImpactNet: "+p.impactCount()+" runs, "+metric(p.impactMean(),p.impactP95())+"\nDispatch: "+p.dispatchCount()+" requests, "+metric(p.dispatchMean(),p.dispatchP95())+"\nDropped AI windows: "+p.windowDrops()+"\nDropped ImpactNet jobs: "+p.impactDrops()+"\nDropped haptic jobs: "+p.pulseDrops()+"\n\nCPU includes UI and other app work; PSS is a point sample. Dispatch begins at observed onset frame, not physical sound or motor onset. No battery or hardware-latency measurement.";
+  String cpu=elapsed<1000?"n/a":String.format(java.util.Locale.ROOT,"%.1f%% of one CPU core",100.0*Math.max(0,cpuEnd-sessionCpuStart)/elapsed);
+  return "Sonapt 0.9, local session\nDuration: "+elapsed/1000+" s\nProcess CPU average: "+cpu+"\nProcess PSS now: "+String.format(java.util.Locale.ROOT,"%.1f MiB",android.os.Debug.getPss()/1024.0)+"\nModel: "+modelStorage+"\nScheduler: "+powerState+"\nYAMNet: "+p.aiCount()+" runs, "+metric(p.aiMean(),p.aiP95())+"\nSilent bypasses: "+p.silent()+"\nImpactNet: "+p.impactCount()+" runs, "+metric(p.impactMean(),p.impactP95())+"\nDispatch: "+p.dispatchCount()+" requests, "+metric(p.dispatchMean(),p.dispatchP95())+"\nDropped AI windows: "+p.windowDrops()+"\nDropped ImpactNet jobs: "+p.impactDrops()+"\nDropped haptic jobs: "+p.pulseDrops()+"\n\nCPU includes UI and other app work; PSS is a point sample. Dispatch begins at observed onset frame, not physical sound or motor onset. No battery or hardware-latency measurement.";
  }
  private final HybridEngine hybrid=new HybridEngine();
  private final java.util.concurrent.ArrayBlockingQueue<float[]> freeWindows=new java.util.concurrent.ArrayBlockingQueue<>(3);
  private final java.util.concurrent.ArrayBlockingQueue<HybridEngine.Pulse> pulses=new java.util.concurrent.ArrayBlockingQueue<>(3);
  static volatile long lastDecisionMs=-1,lastInferenceMs=-1;
  static volatile String hapticBackend="Standby";
- static volatile String impactStatus="Standby",impactHint="—";
+ static volatile String impactStatus="Standby",impactHint="none";
  static volatile int impactRescues=0;
  private volatile int sensitivity=65,intensity=65,gap=80;
  private volatile Detector.Mode mode=Detector.Mode.WUXIA;
@@ -64,7 +64,7 @@ public final class CaptureService extends Service {
    nm.createNotificationChannel(new NotificationChannel("sonapt","Sonapt listening",NotificationManager.IMPORTANCE_LOW));
    PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
    PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,CaptureService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-   Notification notif=new Notification.Builder(this,"sonapt").setSmallIcon(R.drawable.ic_stat_sonapt).setContentTitle("Sonapt • Listening").setContentText(internal?"Internal audio":"Microphone").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
+   Notification notif=new Notification.Builder(this,"sonapt").setSmallIcon(R.drawable.ic_stat_sonapt).setContentTitle("Sonapt is listening").setContentText(internal?"Internal audio":"Microphone").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
    if(Build.VERSION.SDK_INT>=30)startForeground(7,notif,internal?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION:ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
    else startForeground(7,notif,internal?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION:0);
    AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();
@@ -86,9 +86,9 @@ public final class CaptureService extends Service {
    if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("Audio permission revoked");
    record.startRecording();
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
-   haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening • Internal audio":"Listening • Microphone";event="Loading offline AI…";
+   haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening to internal audio":"Listening to the microphone";event="Loading offline AI";
    settings=getSharedPreferences("settings",MODE_PRIVATE);readSettings();settings.registerOnSharedPreferenceChangeListener(settingsListener);
-   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";impactStatus="Loading";impactHint="—";impactRescues=0;modelStorage="Loading";powerState="Active";performance=new PerfStats();sessionStart=SystemClock.elapsedRealtime();sessionCpuStart=android.os.Process.getElapsedCpuTime();sessionEnd=0;sessionCpuEnd=0;impactReady=false;impactQueue.clear();freeClips.clear();for(int j=0;j<3;j++)freeClips.offer(new short[ImpactNet.SAMPLES]);modelQueue.clear();pulses.clear();freeWindows.clear();
+   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";impactStatus="Loading";impactHint="none";impactRescues=0;modelStorage="Loading";powerState="Active";performance=new PerfStats();sessionStart=SystemClock.elapsedRealtime();sessionCpuStart=android.os.Process.getElapsedCpuTime();sessionEnd=0;sessionCpuEnd=0;impactReady=false;impactQueue.clear();freeClips.clear();for(int j=0;j<3;j++)freeClips.offer(new short[ImpactNet.SAMPLES]);modelQueue.clear();pulses.clear();freeWindows.clear();
    for(int j=0;j<3;j++)freeWindows.offer(new float[Yamnet.WINDOW]);
    impactWorker=new Thread(this::impactLoop,"sonapt-impact");impactWorker.start();
    hapticWorker=new Thread(this::hapticLoop,"sonapt-haptics");hapticWorker.start();
@@ -158,7 +158,7 @@ public final class CaptureService extends Service {
   try{
    ImpactNet model=ImpactNet.load(getAssets().open("impactnet.bin"));
    if(!running)return;
-   impactReady=true;impactStatus="Synthetic v1 · active";
+   impactReady=true;impactStatus="Synthetic v1, active";
    while(running&&!Thread.currentThread().isInterrupted()){
     ImpactJob j=impactQueue.take();
     try{
@@ -166,13 +166,13 @@ public final class CaptureService extends Service {
      if(before-j.onset().time()>j.lab().response().pendingMs||j.mode()!=mode||!j.lab().equals(lab)){performance.impactDrop();continue;}
      ImpactNet.Prediction hint=model.predict(j.pcm());long now=SystemClock.elapsedRealtime();performance.impact(now-before);
      if(running&&j.mode()==mode&&j.lab().equals(lab)&&now-j.onset().time()<=j.lab().response().pendingMs){
-      impactHint=hint.type().name()+" · "+Math.round(hint.confidence()*100)+"% (prototype)";
+      impactHint=hint.type().name()+" "+Math.round(hint.confidence()*100)+"% (prototype)";
       submit(hybrid.refine(j.onset(),hint,now,gap,mode,sensitivity));
      }else performance.impactDrop();
     }finally{freeClips.offer(j.pcm());}
    }
   }catch(InterruptedException e){Thread.currentThread().interrupt();}
-  catch(Exception|LinkageError e){if(running)impactStatus="Unavailable · hybrid fallback";}
+  catch(Exception|LinkageError e){if(running)impactStatus="Unavailable, hybrid fallback";}
   finally{impactReady=false;}
  }
  private void classifyLoop(){

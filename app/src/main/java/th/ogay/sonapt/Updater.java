@@ -53,7 +53,7 @@ final class Updater {
  private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return s.toString();}
  void check(){
   if(testBuild()){notice("This build uses a development signature. Install the official signed release to enable updates.");return;}
-  notice("Checking GitHub Releases…");
+  notice("Checking GitHub Releases");
   work(()->{try{
    JSONObject m=new JSONObject(json(BASE+"latest/download/update.json"));
    long code=m.getLong("versionCode");String version=m.getString("versionName");String sha=m.getString("sha256");
@@ -63,7 +63,7 @@ final class Updater {
   }catch(Exception ex){ui(()->notice("Update check failed: "+ex.getMessage()));}});
  }
  private void download(String version,long code,String sha){
-  notice("Downloading Sonapt "+version+"…");
+  notice("Downloading Sonapt "+version);
   work(()->{
    File dest=apk(),temp=new File(dest.getParentFile(),"download.tmp");
    try{
