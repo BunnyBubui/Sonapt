@@ -15,10 +15,12 @@ public class ModeTest {
   Detector.Kind[] kinds=Detector.Kind.values();
   Level S=Level.STRICT,N=Level.NORMAL,G=Level.STRONG,X=Level.OFF;
   Level[][] want={
-   {N,G,N,X},{N,G,G,X},{S,G,S,X},{S,G,X,X},{N,N,G,G},{N,G,X,X},{S,G,X,G}};
+   {N,G,N,X},{N,G,G,X},{S,G,S,X},{S,G,X,X},{N,G,G,G},{N,G,X,X},{S,G,X,G}};
   check(kinds.length==want.length,"one row per effect");
   for(int k=0;k<kinds.length;k++)for(int m=0;m<modes.length;m++)
    check(ModePolicy.level(modes[m],kinds[k])==want[k][m],kinds[k]+" in "+modes[m]);
+  // Impacts are strong in the film mode too, so a hit under a score needs a little less evidence.
+  check(ModePolicy.level(Detector.Mode.WUXIA_CINEMA,Detector.Kind.IMPACT)==Level.STRONG&&ModePolicy.rescues(Detector.Mode.WUXIA_CINEMA,Detector.Kind.IMPACT),"film impacts are strong");
   // One film mode carries swords and blasts together: both are strong there.
   Detector.Mode film=Detector.Mode.WUXIA_CINEMA;
   check(ModePolicy.level(film,Detector.Kind.SWISH)==Level.STRONG&&ModePolicy.level(film,Detector.Kind.ENERGY)==Level.STRONG&&ModePolicy.level(film,Detector.Kind.EXPLOSION)==Level.STRONG,"swords and blasts both strong in the film mode");

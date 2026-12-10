@@ -18,7 +18,7 @@ public final class ModePolicy {
   /* SHOT      */ {N,G,G,X},
   /* SWISH     */ {S,G,S,X},
   /* ENERGY    */ {S,G,X,X},
-  /* IMPACT    */ {N,N,G,G},
+  /* IMPACT    */ {N,G,G,G},
   /* THUNDER   */ {N,G,X,X},
   /* BASS      */ {S,G,X,G},
  };
