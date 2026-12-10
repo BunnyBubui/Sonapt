@@ -125,6 +125,18 @@ public final class HybridEngine {
   lastPulse=now;lastSlow=now;
   return new Pulse(o.time(),k,o.strength(),o.bass(),o.roughness(),BEAT_PATH);
  }
+ /**
+  * A kick or bass hit found by BeatDetector, for Music mode. It plays as a bass pulse at once. It is skipped when the AI has lately heard
+  * speech with no music under it, and it keeps the Music gap to the last pulse.
+  */
+ public synchronized Pulse kick(TransientDetector.Onset o,long now,int gap){
+  Context c=context;
+  if(c!=null&&now-c.at()<=800&&c.speech()>=.50f&&c.music()<.30f)return null;
+  if(now-lastPulse<lab.effectiveGap(ModePolicy.gap(Detector.Mode.MUSIC,gap)))return null;
+  lastPulse=now;lastSlow=now;
+  return new Pulse(o.time(),Detector.Kind.BASS,o.strength(),o.bass(),o.roughness(),BEAT_PATH);
+ }
+
  /** The path name of a pulse made by Music mode. The glow uses it to draw a short beat pulse instead of the long effect shape. */
  public static final String BEAT_PATH="Beat";
 

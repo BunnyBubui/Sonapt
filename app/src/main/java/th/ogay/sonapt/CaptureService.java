@@ -193,6 +193,7 @@ public final class CaptureService extends Service {
   short[] samples=new short[160];float[] ring=new float[Yamnet.WINDOW];int filled=0,pos=0,count=0;double ringEnergy=0;
   QuietScheduler scheduler=new QuietScheduler();
   TransientDetector detector=new TransientDetector();
+  BeatDetector kicks=new BeatDetector();
   short[] shortRing=new short[ImpactNet.SAMPLES];
   int shortPos=0,shortCount=0,frame=0,due=0;
   TransientDetector.Onset shortPending=null;
@@ -220,7 +221,9 @@ public final class CaptureService extends Service {
      }
      shortPending=null;
     }
-    if(modelReady&&onset!=null){
+    // Music mode listens to the low band for kicks and bass hits, and it does not wait for the AI model to load.
+    if(mode==Detector.Mode.MUSIC){TransientDetector.Onset kick=kicks.process(samples,now,sensitivity);if(kick!=null)submit(hybrid.kick(kick,now,gap));}
+    if((modelReady||mode==Detector.Mode.MUSIC)&&onset!=null){
      HybridEngine.Pulse pulse=hybrid.onset(onset,now,gap,mode,sensitivity);submit(pulse);
      if(pulse==null&&impactReady&&mode!=Detector.Mode.MUSIC){shortPending=onset;due=frame+4;shortLab=lab;shortMode=mode;}
     }

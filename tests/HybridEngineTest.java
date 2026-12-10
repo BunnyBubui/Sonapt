@@ -74,6 +74,14 @@ public class HybridEngineTest {
   h=new HybridEngine();
   h.update(ctx(31000,.9f,.7f,.0f),31010,80,MUS,65,.08f);
   check(h.onset(new TransientDetector.Onset(31050,.8f,.5f,.4f,3,true),31050,80,MUS,65)!=null,"a sung or spoken line over music still beats");
+  // A kick from the low-band detector plays as a bass beat, keeps the music gap and is skipped over bare speech.
+  h=new HybridEngine();
+  HybridEngine.Pulse k1=h.kick(new TransientDetector.Onset(40000,.7f,.8f,.2f,3,true),40000,80);
+  check(k1!=null&&k1.kind()==Detector.Kind.BASS&&HybridEngine.BEAT_PATH.equals(k1.path()),"a kick plays as a bass beat");
+  check(h.kick(new TransientDetector.Onset(40100,.7f,.8f,.2f,3,true),40100,80)==null&&h.kick(new TransientDetector.Onset(40200,.7f,.8f,.2f,3,true),40200,80)!=null,"kicks keep the music gap");
+  h=new HybridEngine();
+  h.update(ctx(41000,.9f,.05f,.0f),41010,80,MUS,65,.08f);
+  check(h.kick(new TransientDetector.Onset(41050,.7f,.8f,.2f,3,true),41050,80)==null,"a low voice with no music under it is not a kick");
   h=new HybridEngine();
   check(h.onset(new TransientDetector.Onset(32000,.8f,.5f,.4f,3,true),32000,80,Detector.Mode.WUXIA_CINEMA,65)==null,"other modes still wait for the AI");
   check(h.catchMissed(32220,80,MUS,HybridEngine.Catch.HIGH)==null,"nothing waits in Music, so the jump rule has nothing to add");
