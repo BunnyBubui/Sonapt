@@ -1,6 +1,7 @@
 package th.ogay.sonapt;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -21,7 +22,7 @@ import java.nio.ByteBuffer;
  */
 final class PictureReader {
  private static final int LONG_SIDE=96,MIN_INTERVAL_MS=66;
- private final Context context;
+ private final Resources resources;
  private final MediaProjection projection;
  private final PictureColors.History history;
  private final HandlerThread thread=new HandlerThread("sonapt-picture");
@@ -34,7 +35,8 @@ final class PictureReader {
  private volatile int frames;
  private volatile long analysisNanos;
 
- PictureReader(Context c,MediaProjection p,PictureColors.History h){context=c;projection=p;history=h;}
+ /** Keeps only the app resources, not the Context, because the service holds this object in a static field. */
+ PictureReader(Context c,MediaProjection p,PictureColors.History h){resources=c.getResources();projection=p;history=h;}
 
  /** Starts the capture. Returns false if Android refuses. Call from any thread. */
  synchronized boolean start(){
@@ -48,7 +50,7 @@ final class PictureReader {
 
  /** Pauses or resumes the copy. While paused the display has no surface, so Android does no work for it. */
  synchronized void setActive(boolean on){
-  if(stopped||failed||handler==null)return;
+  if(stopped||failed||handler==null||paused==!on)return;
   paused=!on;
   if(!on)history.clear();
   try{if(display!=null)display.setSurface(on&&reader!=null?reader.getSurface():null);}catch(RuntimeException e){failed=true;}
@@ -58,7 +60,7 @@ final class PictureReader {
  void reshape(){Handler h=handler;if(h!=null&&!stopped)h.post(()->{synchronized(PictureReader.this){if(!stopped&&!failed)build();}});}
 
  private boolean build(){
-  DisplayMetrics m=context.getResources().getDisplayMetrics();
+  DisplayMetrics m=resources.getDisplayMetrics();
   if(m.widthPixels<=0||m.heightPixels<=0){failed=true;return false;}
   int w,h;
   if(m.widthPixels>=m.heightPixels){w=LONG_SIDE;h=Math.max(16,Math.round(LONG_SIDE*(float)m.heightPixels/m.widthPixels));}
