@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.os.Build;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.WindowManager;
@@ -15,11 +16,16 @@ final class GlowOverlay {
  private final Context context;
  private final WindowManager windows;
  private final SharedPreferences prefs;
+ private final PictureColors.History history;
  private volatile GlowView view;
+ /** How far back a picture frame may be and still count, in milliseconds. Short, so a flash that is already over is not used. */
+ private static final long RECENT_MS=250;
 
- GlowOverlay(Context c){
+ /** [history] holds the colours of the picture, or is null when there is no picture to follow. */
+ GlowOverlay(Context c,PictureColors.History history){
   context=c;windows=c.getSystemService(WindowManager.class);
   prefs=c.getSharedPreferences("settings",Context.MODE_PRIVATE);
+  this.history=history;
  }
 
  /** Whether Android lets Sonapt draw over other apps. The user grants this in system settings. */
@@ -53,6 +59,10 @@ final class GlowOverlay {
  /** Applies changed settings to the window that is already up. */
  void refresh(){GlowView v=view;if(v!=null)v.configure(prefs);}
 
- /** Lights the screen for one effect. Safe to call from any thread. */
- void fire(Detector.Kind kind,float strength){GlowView v=view;if(v!=null)v.fire(kind,strength);}
+ /** Lights the screen for one effect. With "Follow the picture" on, the colours come from the last few frames of the video. Safe to call from any thread. */
+ void fire(Detector.Kind kind,float strength){
+  GlowView v=view;if(v==null)return;
+  PictureColors.Scene scene=history!=null&&prefs.getBoolean("glow_video",true)?history.recent(SystemClock.uptimeMillis(),RECENT_MS):null;
+  v.fire(kind,strength,scene);
+ }
 }

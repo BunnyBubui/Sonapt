@@ -57,7 +57,7 @@ public final class MainActivity extends Activity {
  private SignalView signal;
  private LinearLayout sourceChoices;
  private GlowView glowPreview;
- private TextView glowAllow;
+ private TextView glowAllow,pictureNote;
  private Boolean glowAllowShown;
  private List<ChoiceView> profileTiles;
  private Detector.Mode[] profileModes;
@@ -191,7 +191,7 @@ public final class MainActivity extends Activity {
   navAnim.start();
   Motion.pop(navIcons[tab],1.22f);
  }
- private void detachLive(){status=detail=event=sourceStatus=aiStatus=pulseStatus=levelLabel=power=null;signal=null;sourceChoices=null;powerBg=aiBg=null;powerOn=false;aiOn=false;glowPreview=null;glowAllow=null;glowAllowShown=null;profileTiles=null;profileModes=null;}
+ private void detachLive(){status=detail=event=sourceStatus=aiStatus=pulseStatus=levelLabel=power=null;signal=null;sourceChoices=null;powerBg=aiBg=null;powerOn=false;aiOn=false;glowPreview=null;glowAllow=null;pictureNote=null;glowAllowShown=null;profileTiles=null;profileModes=null;}
  private void inflate(){
   detachLive();
   scroll.removeAllViews();body=vertical();body.setPadding(dp(20),dp(18),dp(20),dp(24));scroll.addView(body,lp(-1,-2));
@@ -346,7 +346,7 @@ public final class MainActivity extends Activity {
   Motion.press(row,true);parent.addView(row,lp(-1,-2));return row;
  }
  private void profileGrid(LinearLayout parent){
-  Detector.Mode[] modes=Detector.Mode.values();String current=prefs.getString("mode","WUXIA");
+  Detector.Mode[] modes=Detector.Mode.values();String current=Detector.Mode.parse(prefs.getString("mode","WUXIA")).name();
   List<ChoiceView> tiles=new ArrayList<>();profileTiles=tiles;profileModes=modes;
   for(int i=0;i<modes.length;i+=2){
    LinearLayout row=horizontal();
@@ -369,9 +369,9 @@ public final class MainActivity extends Activity {
    parent.addView(row,lp(-1,-2));space(parent,9);
   }
  }
- private int modeIcon(Detector.Mode m){switch(m){case CINEMA:return R.drawable.ic_film;case WUXIA:return R.drawable.ic_spark;case GAMING:return R.drawable.ic_game;case BASS:return R.drawable.ic_wave;default:return R.drawable.ic_listen;}}
- private String modeTitle(Detector.Mode m){switch(m){case CINEMA:return "Cinema";case WUXIA:return "Wuxia";case GAMING:return "Gaming";case BASS:return "Bass";default:return "Adaptive";}}
- private String modeDescription(Detector.Mode m){switch(m){case CINEMA:return "Action & thunder";case WUXIA:return "Swords & energy";case GAMING:return "Game effects";case BASS:return "Confirmed impacts";default:return "Mixed content";}}
+ private int modeIcon(Detector.Mode m){switch(m){case BLOCKBUSTER:return R.drawable.ic_film;case WUXIA:return R.drawable.ic_spark;case GAMING:return R.drawable.ic_game;default:return R.drawable.ic_listen;}}
+ private String modeTitle(Detector.Mode m){return ListenNotification.title(m);}
+ private String modeDescription(Detector.Mode m){switch(m){case BLOCKBUSTER:return "Blasts, shots, thunder";case WUXIA:return "Swords and energy";case GAMING:return "Fast game effects";default:return "Mixed content";}}
 
  // ---------- Haptics ----------
  private void buildHaptics(){
@@ -434,7 +434,7 @@ public final class MainActivity extends Activity {
   PillSwitch sw=new PillSwitch(this,pal);sw.setChecked(prefs.getBoolean(key,def),false);row.addView(sw,lp(dp(50),dp(30)));
   row.setContentDescription(title);row.setFocusable(true);
   row.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName("android.widget.Switch");info.setCheckable(true);info.setChecked(sw.isChecked());}});
-  row.setOnClickListener(v->{boolean on=!sw.isChecked();sw.setChecked(on,true);prefs.edit().putBoolean(key,on).apply();if("glow_color".equals(key)&&glowPreview!=null)glowPreview.setByEffect(on);});
+  row.setOnClickListener(v->{boolean on=!sw.isChecked();sw.setChecked(on,true);prefs.edit().putBoolean(key,on).apply();if("glow_color".equals(key)&&glowPreview!=null)glowPreview.setByEffect(on);if("glow_video".equals(key)&&glowPreview!=null)glowPreview.setFollowPicture(on);});
   Motion.press(row,true);parent.addView(row,lp(-1,-2));return sw;
  }
  private String effectTitle(Detector.Kind k){switch(k){case EXPLOSION:return "Explosion";case SHOT:return "Gunshot";case SWISH:return "Sword swish";case ENERGY:return "Energy surge";case IMPACT:return "Impact";case THUNDER:return "Thunder";default:return "Bass pulse";}}
@@ -471,8 +471,10 @@ public final class MainActivity extends Activity {
   space(body,16);LinearLayout toggles=card(body);
   toggleRow(toggles,"Show glow while listening",null,"glow_on",true);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Colour by effect","Each effect gets its own colour.","glow_color",true);space(toggles,8);divider(toggles);space(toggles,8);
+  toggleRow(toggles,"Follow the picture","Takes the light colour from the video on screen. Needs internal audio.","glow_video",true);space(toggles,4);
+  pictureNote=add(toggles,CaptureService.pictureStatus(prefs),12,accent,false);pictureNote.setPadding(dp(2),0,dp(2),0);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Hide in the Sonapt app","Turns the overlay off while this app is open.","glow_hide",true);
-  space(body,14);add(body,"The glow follows the sound, not the picture. Bar glow needs black bars, so it suits widescreen video in landscape. In portrait it falls back to a soft edge glow.",12,muted,false);
+  space(body,14);add(body,"The sound decides when the glow lights and how strong it is. With Follow the picture on, the video decides the colour. Bar glow needs black bars, so it suits widescreen video in landscape. In portrait it falls back to a soft edge glow.",12,muted,false);
  }
  private void glowStyles(LinearLayout parent){
   String[] keys={"edge","bars","burst"},names={"Edge glow","Bar glow","Burst"},subs={"Whole screen","Black bars","From impact"};
@@ -504,6 +506,7 @@ public final class MainActivity extends Activity {
  }
  /** Keeps the permission button in step with the system setting, which the user changes in another screen. */
  private void updateGlow(){
+  if(pictureNote!=null)swap(pictureNote,CaptureService.pictureStatus(prefs));
   if(glowAllow==null)return;
   boolean ok=GlowOverlay.allowed(this);
   if(glowAllowShown!=null&&glowAllowShown==ok)return;
@@ -513,7 +516,7 @@ public final class MainActivity extends Activity {
  /** Moves the profile tiles when the mode was changed from the notification. */
  private void syncProfile(){
   if(profileTiles==null||profileModes==null)return;
-  String current=prefs.getString("mode","WUXIA");
+  String current=Detector.Mode.parse(prefs.getString("mode","WUXIA")).name();
   for(int i=0;i<profileTiles.size()&&i<profileModes.length;i++){
    boolean on=profileModes[i].name().equals(current);
    if(profileTiles.get(i).chosen()!=on)profileTiles.get(i).setChosen(on,true);
@@ -548,7 +551,7 @@ public final class MainActivity extends Activity {
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"ImpactNet prototype","80 ms, synthetic-trained, "+CaptureService.impactStatus);
   if(Build.VERSION.SDK_INT>=36){
    space(body,22);sectionTitle("Notification",null);LinearLayout note=card(body);
-   toggleRow(note,"Live alert","Shows the mode in the status bar chip, with a button for the next mode. Turn off to get a row of five mode buttons in the notification instead.","live_alert",true);
+   toggleRow(note,"Live alert","Shows the mode in the status bar chip, with a button for the next mode. Turn off to get a row of four mode buttons in the notification instead.","live_alert",true);
   }
   space(body,22);sectionTitle("Performance","Local diagnostics for the current or last session.");LinearLayout perf=card(body);
   toggleRow(perf,"Adaptive idle economy",null,"adaptive_idle",true);
@@ -583,7 +586,7 @@ public final class MainActivity extends Activity {
   syncProfile();
   swap(status,active?"Listening":starting?"Starting":"Ready");
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
-  swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+", "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA")))+", "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
+  swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+", "+modeTitle(Detector.Mode.parse(prefs.getString("mode","WUXIA")))+", "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
   swap(aiStatus,active?(CaptureService.modelReady?"AI active":"Loading AI"):"AI standby");
   setAiStyle(active&&CaptureService.modelReady);
   flash(event,String.valueOf(CaptureService.event));

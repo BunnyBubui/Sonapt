@@ -41,11 +41,21 @@ final class GlowView extends View {
  private final Detector.Kind[] kinds=new Detector.Kind[MAX_EVENTS];
  private final long[] starts=new long[MAX_EVENTS];
  private final float[] power=new float[MAX_EVENTS],atX=new float[MAX_EVENTS],atY=new float[MAX_EVENTS];
+ // Colours taken from the picture when the effect started. A zero means "use the effect colour here".
+ private final int[][] sideColor=new int[MAX_EVENTS][4];
+ private final int[] ringColor=new int[MAX_EVENTS];
+ private final boolean[] picture=new boolean[MAX_EVENTS];
+ private final int[] outerC=new int[4],coreC=new int[4];
+ private int ringOuterC,ringCoreC;
+ private boolean ringOn;
+ private final FlashLimiter limiter=new FlashLimiter();
  private int count;
 
  private volatile int style=EDGE;
  private volatile float strength=.7f;
- private volatile boolean byEffect=true,hideInApp=true;
+ private volatile boolean byEffect=true,hideInApp=true,demoFollow;
+ /** What the preview pretends the picture looks like when "Follow the picture" is on: a blue sky around an orange blast. */
+ private static final PictureColors.Scene DEMO_SCENE=new PictureColors.Scene(new int[]{0xff6F8CFF,0,0xff6F8CFF,0xff6F8CFF},0,0xffFFA040,.7f,.54f,true);
 
  private final Shader[] edgeOuter=new Shader[4],edgeCore=new Shader[4];
  private Shader barOuterLeft,barOuterRight,barCoreLeft,barCoreRight;
@@ -78,37 +88,61 @@ final class GlowView extends View {
   strength=Math.max(.1f,Math.min(1f,p.getInt("glow_strength",70)/100f));
   byEffect=p.getBoolean("glow_color",true);
   hideInApp=p.getBoolean("glow_hide",true);
+  demoFollow=p.getBoolean("glow_video",true);
   postInvalidateOnAnimation();
  }
  void setStyle(int s){style=s;postInvalidateOnAnimation();}
  void setStrength(float s){strength=Math.max(.1f,Math.min(1f,s));postInvalidateOnAnimation();}
  void setByEffect(boolean on){byEffect=on;postInvalidateOnAnimation();}
+ void setFollowPicture(boolean on){demoFollow=on;postInvalidateOnAnimation();}
 
  private boolean hidden(){return !demo&&hideInApp&&GlowOverlay.appVisible;}
 
- /** Starts the light of one effect. Safe to call from any thread. */
- void fire(Detector.Kind kind,float level){
+ /** Starts the light of one effect in its own colours. Safe to call from any thread. */
+ void fire(Detector.Kind kind,float level){fire(kind,level,null);}
+
+ /**
+  * Starts the light of one effect. [scene] holds the colours of the picture at this moment, or null to use the effect colours.
+  * The colours are taken now and kept for the life of this effect. Safe to call from any thread.
+  */
+ void fire(Detector.Kind kind,float level,PictureColors.Scene scene){
   if(hidden())return;
   long now=SystemClock.uptimeMillis();
+  if(!demo&&!limiter.allow(now))return;
+  if(demo&&demoFollow&&scene==null)scene=DEMO_SCENE;
   synchronized(lock){
    int n=0;
    for(int i=0;i<count;i++){
     if(now-starts[i]>=GlowFx.lifeMs(kinds[i]))continue;
-    kinds[n]=kinds[i];starts[n]=starts[i];power[n]=power[i];atX[n]=atX[i];atY[n]=atY[i];n++;
+    if(n!=i)move(i,n);
+    n++;
    }
    count=n;
    if(count==MAX_EVENTS){
-    for(int i=1;i<count;i++){kinds[i-1]=kinds[i];starts[i-1]=starts[i];power[i-1]=power[i];atX[i-1]=atX[i];atY[i-1]=atY[i];}
+    for(int i=1;i<count;i++)move(i,i-1);
     count--;
    }
    kinds[count]=kind;starts[count]=now;
    power[count]=Math.max(.35f,Math.min(1f,.35f+.65f*level));
-   atX[count]=demo?.7f:.5f+.2f*(random.nextFloat()*2f-1f);
-   atY[count]=demo?.54f:.5f+.1f*(random.nextFloat()*2f-1f);
+   boolean pic=scene!=null&&scene.readable();
+   picture[count]=pic;
+   if(pic){
+    for(int k=0;k<4;k++)sideColor[count][k]=scene.sides()[k];
+    ringColor[count]=scene.spot();
+    atX[count]=scene.spotX();atY[count]=scene.spotY();
+   }else{
+    atX[count]=demo?.7f:.5f+.2f*(random.nextFloat()*2f-1f);
+    atY[count]=demo?.54f:.5f+.1f*(random.nextFloat()*2f-1f);
+   }
    count++;
    if(demo)lastDemo=now;
   }
   postInvalidateOnAnimation();
+ }
+
+ private void move(int from,int to){
+  kinds[to]=kinds[from];starts[to]=starts[from];power[to]=power[from];atX[to]=atX[from];atY[to]=atY[from];
+  picture[to]=picture[from];ringColor[to]=ringColor[from];System.arraycopy(sideColor[from],0,sideColor[to],0,4);
  }
 
  @Override protected void onAttachedToWindow(){
@@ -162,7 +196,7 @@ final class GlowView extends View {
 
  private PorterDuffColorFilter tint(int color){
   PorterDuffColorFilter f=tints.get(color);
-  if(f==null){f=new PorterDuffColorFilter(color,PorterDuff.Mode.SRC_IN);tints.put(color,f);}
+  if(f==null){if(tints.size()>96)tints.clear();f=new PorterDuffColorFilter(color,PorterDuff.Mode.SRC_IN);tints.put(color,f);}
   return f;
  }
  private static int alpha(float v){return Math.round(255f*Math.max(0f,Math.min(1f,v)));}
@@ -178,7 +212,8 @@ final class GlowView extends View {
    int n=0;
    for(int i=0;i<count;i++){
     if(now-starts[i]>=GlowFx.lifeMs(kinds[i]))continue;
-    kinds[n]=kinds[i];starts[n]=starts[i];power[n]=power[i];atX[n]=atX[i];atY[n]=atY[i];n++;
+    if(n!=i)move(i,n);
+    n++;
    }
    count=n;
    if(!hidden())for(int i=0;i<count;i++){
@@ -186,9 +221,10 @@ final class GlowView extends View {
     alive=true;
     if(level<=.004f)continue;
     GlowFx.Look look=GlowFx.look(kinds[i],byEffect);
-    if(style==BARS){if(!bars(c,w,h,look,level))edge(c,w,h,look,level*.6f);}
-    else if(style==BURST)burst(c,w,h,look,level,age,atX[i]*w,atY[i]*h,power[i]*strength,Math.min(800f,GlowFx.lifeMs(kinds[i])));
-    else edge(c,w,h,look,level);
+    hues(i,look);
+    if(style==BARS){if(!bars(c,w,h,level))edge(c,w,h,level*.6f);}
+    else if(style==BURST)burst(c,w,h,level,age,atX[i]*w,atY[i]*h,power[i]*strength,Math.min(800f,GlowFx.lifeMs(kinds[i])));
+    else edge(c,w,h,level);
    }
   }
   paint.setShader(null);paint.setColorFilter(null);
@@ -201,41 +237,62 @@ final class GlowView extends View {
 
  private void band(Canvas c,Shader s,float l,float t,float r,float b){paint.setShader(s);c.drawRect(l,t,r,b,paint);}
 
- /** Light along all four edges: a wide soft layer and a thin bright core. */
- private void edge(Canvas c,int w,int h,GlowFx.Look look,float level){
-  paint.setColorFilter(tint(look.outer()));paint.setAlpha(alpha(level*.95f));
-  band(c,edgeOuter[0],0,0,w,depthOuter);band(c,edgeOuter[1],0,h-depthOuter,w,h);band(c,edgeOuter[2],0,0,depthOuter,h);band(c,edgeOuter[3],w-depthOuter,0,w,h);
-  paint.setColorFilter(tint(look.core()));paint.setAlpha(alpha(level*.9f));
-  band(c,edgeCore[0],0,0,w,depthCore);band(c,edgeCore[1],0,h-depthCore,w,h);band(c,edgeCore[2],0,0,depthCore,h);band(c,edgeCore[3],w-depthCore,0,w,h);
+ /** Chooses the four side colours and the ring colour of event [i]. A side with no picture colour takes the colour of the effect. */
+ private void hues(int i,GlowFx.Look look){
+  for(int k=0;k<4;k++){
+   int col=picture[i]?sideColor[i][k]:0;
+   outerC[k]=col!=0?col:look.outer();
+   coreC[k]=col!=0?PictureColors.lighten(col,.5f):look.core();
+  }
+  int ringCol=picture[i]?ringColor[i]:0;
+  ringOuterC=ringCol!=0?ringCol:look.outer();
+  ringCoreC=ringCol!=0?PictureColors.lighten(ringCol,.5f):look.core();
+  ringOn=look.ring();
+ }
+
+ /** Light along all four edges: a wide soft layer and a thin bright core. Each edge has its own colour. */
+ private void edge(Canvas c,int w,int h,float level){
+  paint.setAlpha(alpha(level*.95f));
+  paint.setColorFilter(tint(outerC[PictureColors.TOP]));band(c,edgeOuter[0],0,0,w,depthOuter);
+  paint.setColorFilter(tint(outerC[PictureColors.BOTTOM]));band(c,edgeOuter[1],0,h-depthOuter,w,h);
+  paint.setColorFilter(tint(outerC[PictureColors.LEFT]));band(c,edgeOuter[2],0,0,depthOuter,h);
+  paint.setColorFilter(tint(outerC[PictureColors.RIGHT]));band(c,edgeOuter[3],w-depthOuter,0,w,h);
+  paint.setAlpha(alpha(level*.9f));
+  paint.setColorFilter(tint(coreC[PictureColors.TOP]));band(c,edgeCore[0],0,0,w,depthCore);
+  paint.setColorFilter(tint(coreC[PictureColors.BOTTOM]));band(c,edgeCore[1],0,h-depthCore,w,h);
+  paint.setColorFilter(tint(coreC[PictureColors.LEFT]));band(c,edgeCore[2],0,0,depthCore,h);
+  paint.setColorFilter(tint(coreC[PictureColors.RIGHT]));band(c,edgeCore[3],w-depthCore,0,w,h);
  }
 
  /** Light in the black bars beside a 16:9 picture. Returns false when there are no bars to light, as on a portrait screen. */
- private boolean bars(Canvas c,int w,int h,GlowFx.Look look,float level){
+ private boolean bars(Canvas c,int w,int h,float level){
   if(barOuterLeft==null)return false;
-  paint.setColorFilter(tint(look.outer()));paint.setAlpha(alpha(level));
-  band(c,barOuterLeft,0,0,barWidth,h);band(c,barOuterRight,w-barWidth,0,w,h);
-  paint.setColorFilter(tint(look.core()));paint.setAlpha(alpha(level*.7f));
-  band(c,barCoreLeft,0,0,barWidth,h);band(c,barCoreRight,w-barWidth,0,w,h);
+  paint.setAlpha(alpha(level));
+  paint.setColorFilter(tint(outerC[PictureColors.LEFT]));band(c,barOuterLeft,0,0,barWidth,h);
+  paint.setColorFilter(tint(outerC[PictureColors.RIGHT]));band(c,barOuterRight,w-barWidth,0,w,h);
+  paint.setAlpha(alpha(level*.7f));
+  paint.setColorFilter(tint(coreC[PictureColors.LEFT]));band(c,barCoreLeft,0,0,barWidth,h);
+  paint.setColorFilter(tint(coreC[PictureColors.RIGHT]));band(c,barCoreRight,w-barWidth,0,w,h);
   return true;
  }
 
- /** Rings that spread from the impact point, and a short flash around the rim. */
- private void burst(Canvas c,int w,int h,GlowFx.Look look,float level,float age,float x,float y,float full,float ringMs){
-  edge(c,w,h,look,level*.55f);
+ /** Rings that spread from the impact point, and a short flash around the rim. With the picture colours on, the rings start at the brightest place. */
+ private void burst(Canvas c,int w,int h,float level,float age,float x,float y,float full,float ringMs){
+  edge(c,w,h,level*.55f);
   paint.setShader(null);
-  ring.setShader(null);ring.setStrokeWidth(Math.max(1f,3*d));ring.setColorFilter(tint(look.outer()));ring.setAlpha(alpha(level));
+  ring.setShader(null);ring.setStrokeWidth(Math.max(1f,3*d));ring.setColorFilter(tint(ringOuterC));ring.setAlpha(alpha(level));
   float inset=1.5f*d;c.drawRect(inset,inset,w-inset,h-inset,ring);
-  if(!look.ring())return;
+  if(!ringOn)return;
   float base=.4f*Math.min(w,h);
   for(int k=0;k<2;k++){
    float f=(age-140f*k)/ringMs;
    if(f<=0f||f>=1f)continue;
    float eased=1f-(1f-f)*(1f-f),radius=base*(.15f+1.35f*eased),fade=(1f-f)*.9f*full;
    if(k==0){
-    ring.setColorFilter(tint(look.outer()));ring.setStrokeWidth(16*d);ring.setAlpha(alpha(fade*.3f));c.drawCircle(x,y,radius,ring);
-    ring.setColorFilter(tint(look.core()));ring.setStrokeWidth(4*d);ring.setAlpha(alpha(fade));c.drawCircle(x,y,radius,ring);
+    ring.setColorFilter(tint(ringOuterC));ring.setStrokeWidth(16*d);ring.setAlpha(alpha(fade*.3f));c.drawCircle(x,y,radius,ring);
+    ring.setColorFilter(tint(ringCoreC));ring.setStrokeWidth(4*d);ring.setAlpha(alpha(fade));c.drawCircle(x,y,radius,ring);
    }else{
-    ring.setColorFilter(tint(look.outer()));ring.setStrokeWidth(2*d);ring.setAlpha(alpha(fade*.8f));c.drawCircle(x,y,radius,ring);
+    ring.setColorFilter(tint(ringOuterC));ring.setStrokeWidth(2*d);ring.setAlpha(alpha(fade*.8f));c.drawCircle(x,y,radius,ring);
    }
   }
  }

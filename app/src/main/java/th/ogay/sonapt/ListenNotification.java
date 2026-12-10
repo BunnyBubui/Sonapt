@@ -14,25 +14,25 @@ import java.util.Locale;
  * The notification shown while Sonapt listens.
  * On Android 16 and later it asks to be a Live Update: the status bar shows a chip with the mode, and the
  * shade offers a button for the next mode. A Live Update may not use custom views, so everywhere else
- * (and when the user turns Live alert off) the shade gets a row of five mode buttons instead.
+ * (and when the user turns Live alert off) the shade gets a row of four mode buttons instead.
  */
 final class ListenNotification {
  static final String CHANNEL="sonapt";
- /** The order of the five modes in the notification. */
- static final Detector.Mode[] ORDER={Detector.Mode.ADAPTIVE,Detector.Mode.CINEMA,Detector.Mode.WUXIA,Detector.Mode.GAMING,Detector.Mode.BASS};
+ /** The order of the four modes in the notification. It is the same as the order of the tiles in the app. */
+ static final Detector.Mode[] ORDER=Detector.Mode.values();
  private static final int ACCENT=0xff1AAFC9,PULSE=0xffFF6F61;
- private static final int[] TILE={R.id.nm_t0,R.id.nm_t1,R.id.nm_t2,R.id.nm_t3,R.id.nm_t4},ICON={R.id.nm_i0,R.id.nm_i1,R.id.nm_i2,R.id.nm_i3,R.id.nm_i4},LABEL={R.id.nm_l0,R.id.nm_l1,R.id.nm_l2,R.id.nm_l3,R.id.nm_l4};
- private static final int[] ICON_ON={R.drawable.ic_nm_adaptive_on,R.drawable.ic_nm_cinema_on,R.drawable.ic_nm_wuxia_on,R.drawable.ic_nm_gaming_on,R.drawable.ic_nm_bass_on};
- private static final int[] ICON_OFF={R.drawable.ic_nm_adaptive_off,R.drawable.ic_nm_cinema_off,R.drawable.ic_nm_wuxia_off,R.drawable.ic_nm_gaming_off,R.drawable.ic_nm_bass_off};
+ private static final int[] TILE={R.id.nm_t0,R.id.nm_t1,R.id.nm_t2,R.id.nm_t3},ICON={R.id.nm_i0,R.id.nm_i1,R.id.nm_i2,R.id.nm_i3},LABEL={R.id.nm_l0,R.id.nm_l1,R.id.nm_l2,R.id.nm_l3};
+ private static final int[] ICON_ON={R.drawable.ic_nm_adaptive_on,R.drawable.ic_nm_blockbuster_on,R.drawable.ic_nm_wuxia_on,R.drawable.ic_nm_gaming_on};
+ private static final int[] ICON_OFF={R.drawable.ic_nm_adaptive_off,R.drawable.ic_nm_blockbuster_off,R.drawable.ic_nm_wuxia_off,R.drawable.ic_nm_gaming_off};
  private ListenNotification(){}
 
  /** True when the notification is built as a Live Update. Needs Android 16 and the user's Live alert switch. */
  static boolean live(SharedPreferences p){return Build.VERSION.SDK_INT>=36&&p.getBoolean("live_alert",true);}
 
- static Detector.Mode parse(String name){try{return Detector.Mode.valueOf(name);}catch(Exception e){return Detector.Mode.WUXIA;}}
- static String title(Detector.Mode m){switch(m){case CINEMA:return "Cinema";case WUXIA:return "Wuxia";case GAMING:return "Gaming";case BASS:return "Bass";default:return "Adaptive";}}
+ static Detector.Mode parse(String name){return Detector.Mode.parse(name);}
+ static String title(Detector.Mode m){switch(m){case BLOCKBUSTER:return "Blockbuster";case WUXIA:return "Wuxia";case GAMING:return "Gaming";default:return "Adaptive";}}
  /** Chip text. The status bar shows the whole text only when it is under seven characters. */
- static String chip(Detector.Mode m){return m==Detector.Mode.ADAPTIVE?"Auto":title(m);}
+ static String chip(Detector.Mode m){return m==Detector.Mode.ADAPTIVE?"Auto":m==Detector.Mode.BLOCKBUSTER?"Film":title(m);}
  private static int index(Detector.Mode m){for(int i=0;i<ORDER.length;i++)if(ORDER[i]==m)return i;return 0;}
  static Detector.Mode after(Detector.Mode m){return ORDER[(index(m)+1)%ORDER.length];}
 
@@ -63,7 +63,7 @@ final class ListenNotification {
   return b.build();
  }
 
- /** The row of five mode buttons for the expanded notification. The chosen mode is filled. */
+ /** The row of four mode buttons for the expanded notification. The chosen mode is filled. */
  private static RemoteViews tiles(Context c,Detector.Mode mode,String source){
   RemoteViews rv=new RemoteViews(c.getPackageName(),R.layout.notif_modes);
   rv.setTextViewText(R.id.nm_line,title(mode)+" mode, "+source.toLowerCase(Locale.ROOT));

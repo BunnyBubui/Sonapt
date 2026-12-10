@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo;
 import android.media.*;
 import android.media.projection.*;
 import android.os.*;
+import android.content.res.Configuration;
 public final class CaptureService extends Service {
  static final String START="th.ogay.sonapt.START",STOP="th.ogay.sonapt.STOP",MODE="th.ogay.sonapt.MODE",NEXT="th.ogay.sonapt.NEXT";
  static volatile boolean active=false;
@@ -32,12 +33,17 @@ public final class CaptureService extends Service {
   if(mean<0)return "n/a";
   return String.format(java.util.Locale.ROOT,"%.1f ms avg / %s p95 bucket",mean,p95>=1000?"1000+ ms":p95+" ms");
  }
+ private static String pictureLine(){
+  PictureReader r=pictureReader;
+  String line=r!=null?r.report():lastPictureReport;
+  return line==null?"":"\n"+line;
+ }
  static String performanceReport(String version){
   PerfStats.Snapshot p=performance.snapshot();
   long end=sessionEnd!=0?sessionEnd:SystemClock.elapsedRealtime(),cpuEnd=sessionEnd!=0?sessionCpuEnd:android.os.Process.getElapsedCpuTime();
   long elapsed=sessionStart==0?0:Math.max(0,end-sessionStart);
   String cpu=elapsed<1000?"n/a":String.format(java.util.Locale.ROOT,"%.1f%% of one CPU core",100.0*Math.max(0,cpuEnd-sessionCpuStart)/elapsed);
-  return "Sonapt "+version+", local session\nDuration: "+elapsed/1000+" s\nProcess CPU average: "+cpu+"\nProcess PSS now: "+String.format(java.util.Locale.ROOT,"%.1f MiB",android.os.Debug.getPss()/1024.0)+"\nModel: "+modelStorage+"\nScheduler: "+powerState+"\nYAMNet: "+p.aiCount()+" runs, "+metric(p.aiMean(),p.aiP95())+"\nSilent bypasses: "+p.silent()+"\nImpactNet: "+p.impactCount()+" runs, "+metric(p.impactMean(),p.impactP95())+"\nDispatch: "+p.dispatchCount()+" requests, "+metric(p.dispatchMean(),p.dispatchP95())+"\nDropped AI windows: "+p.windowDrops()+"\nDropped ImpactNet jobs: "+p.impactDrops()+"\nDropped haptic jobs: "+p.pulseDrops()+"\n\nCPU includes UI and other app work; PSS is a point sample. Dispatch begins at observed onset frame, not physical sound or motor onset. No battery or hardware-latency measurement.";
+  return "Sonapt "+version+", local session\nDuration: "+elapsed/1000+" s\nProcess CPU average: "+cpu+"\nProcess PSS now: "+String.format(java.util.Locale.ROOT,"%.1f MiB",android.os.Debug.getPss()/1024.0)+"\nModel: "+modelStorage+"\nScheduler: "+powerState+"\nYAMNet: "+p.aiCount()+" runs, "+metric(p.aiMean(),p.aiP95())+"\nSilent bypasses: "+p.silent()+"\nImpactNet: "+p.impactCount()+" runs, "+metric(p.impactMean(),p.impactP95())+"\nDispatch: "+p.dispatchCount()+" requests, "+metric(p.dispatchMean(),p.dispatchP95())+"\nDropped AI windows: "+p.windowDrops()+"\nDropped ImpactNet jobs: "+p.impactDrops()+"\nDropped haptic jobs: "+p.pulseDrops()+pictureLine()+"\n\nCPU includes UI and other app work; PSS is a point sample. Dispatch begins at observed onset frame, not physical sound or motor onset. No battery or hardware-latency measurement.";
  }
  private final HybridEngine hybrid=new HybridEngine();
  private final java.util.concurrent.ArrayBlockingQueue<float[]> freeWindows=new java.util.concurrent.ArrayBlockingQueue<>(3);
@@ -51,10 +57,13 @@ public final class CaptureService extends Service {
  private volatile LabConfig lab=LabConfig.DEFAULT;
  private SharedPreferences settings;
  private volatile GlowOverlay glow;
+ private static final PictureColors.History pictureHistory=new PictureColors.History();
+ private static volatile PictureReader pictureReader;
+ private static volatile String lastPictureReport;
  private volatile long lastNotify;
  private final Runnable endFlash=()->refreshNotification(null);
  private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener=(p,k)->{readSettings();onSettingChanged(k);};
- private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.valueOf(settings.getString("mode","WUXIA"));lab=LabPreferences.read(settings);adaptiveIdle=settings.getBoolean("adaptive_idle",true);hybrid.configure(lab,mode);}
+ private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.parse(settings.getString("mode","WUXIA"));lab=LabPreferences.read(settings);adaptiveIdle=settings.getBoolean("adaptive_idle",true);hybrid.configure(lab,mode);}
  private void onSettingChanged(String key){
   if(key==null||"mode".equals(key)||"response".equals(key)||"live_alert".equals(key))refreshNotification(null);
   if(key==null||key.startsWith("glow_"))refreshGlow();
@@ -76,9 +85,41 @@ public final class CaptureService extends Service {
  private void refreshGlow(){
   if(!running||settings==null)return;
   boolean want=GlowOverlay.wanted(settings)&&GlowOverlay.allowed(this);
-  if(want&&glow==null){GlowOverlay g=new GlowOverlay(this);g.show();if(g.shown())glow=g;}
+  if(want&&glow==null){GlowOverlay g=new GlowOverlay(this,pictureHistory);g.show();if(g.shown())glow=g;}
   else if(!want&&glow!=null){GlowOverlay g=glow;glow=null;g.hide();}
   else if(glow!=null)glow.refresh();
+  refreshPicture();
+ }
+ /**
+  * Starts or pauses the small screen copy that the glow takes its colours from. It runs only when Sonapt has the screen capture permission
+  * (internal audio), the glow is on and allowed, and "Follow the picture" is on. With the microphone there is nothing to read, so the effect colours are used.
+  */
+ private void refreshPicture(){
+  if(!running||settings==null||projection==null)return;
+  boolean need=settings.getBoolean("glow_video",true)&&GlowOverlay.wanted(settings)&&GlowOverlay.allowed(this);
+  PictureReader r=pictureReader;
+  if(need){
+   if(r==null){r=new PictureReader(this,projection,pictureHistory);pictureReader=r;}
+   if(r.start())r.setActive(true);
+  }else if(r!=null)r.setActive(false);
+ }
+ /** A short line for the Glow page: where the glow takes its colour from right now. */
+ static String pictureStatus(SharedPreferences p){
+  if(!p.getBoolean("glow_video",true))return "Off. The glow uses the effect colours.";
+  if(!active)return "Works while Sonapt listens to internal audio.";
+  if(!internalSource)return "Not available with the microphone. The glow uses the effect colours.";
+  PictureReader r=pictureReader;
+  if(r==null)return "Starts when the glow is on and allowed.";
+  if(r.failed())return "Android did not allow screen colours. The glow uses the effect colours.";
+  switch(pictureHistory.lastState()){
+   case 1:return "Following the picture.";
+   case 2:return "The picture is black or protected. The glow uses the effect colours.";
+   default:return "Waiting for the first picture frame.";
+  }
+ }
+ @Override public void onConfigurationChanged(Configuration config){
+  super.onConfigurationChanged(config);
+  PictureReader r=pictureReader;if(r!=null)r.reshape();
  }
  private void onEffect(HybridEngine.Pulse p){
   GlowOverlay g=glow;if(g!=null)g.fire(p.kind(),p.strength());
@@ -129,7 +170,7 @@ public final class CaptureService extends Service {
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
    haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening to internal audio":"Listening to the microphone";event="Loading offline AI";
    settings=getSharedPreferences("settings",MODE_PRIVATE);readSettings();settings.registerOnSharedPreferenceChangeListener(settingsListener);refreshGlow();
-   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";impactStatus="Loading";impactHint="none";impactRescues=0;modelStorage="Loading";powerState="Active";performance=new PerfStats();sessionStart=SystemClock.elapsedRealtime();sessionCpuStart=android.os.Process.getElapsedCpuTime();sessionEnd=0;sessionCpuEnd=0;impactReady=false;impactQueue.clear();freeClips.clear();for(int j=0;j<3;j++)freeClips.offer(new short[ImpactNet.SAMPLES]);modelQueue.clear();pulses.clear();freeWindows.clear();
+   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";impactStatus="Loading";impactHint="none";impactRescues=0;modelStorage="Loading";powerState="Active";performance=new PerfStats();lastPictureReport=null;pictureHistory.clear();sessionStart=SystemClock.elapsedRealtime();sessionCpuStart=android.os.Process.getElapsedCpuTime();sessionEnd=0;sessionCpuEnd=0;impactReady=false;impactQueue.clear();freeClips.clear();for(int j=0;j<3;j++)freeClips.offer(new short[ImpactNet.SAMPLES]);modelQueue.clear();pulses.clear();freeWindows.clear();
    for(int j=0;j<3;j++)freeWindows.offer(new float[Yamnet.WINDOW]);
    impactWorker=new Thread(this::impactLoop,"sonapt-impact");impactWorker.start();
    hapticWorker=new Thread(this::hapticLoop,"sonapt-haptics");hapticWorker.start();
@@ -265,6 +306,8 @@ public final class CaptureService extends Service {
   if(record!=null){try{record.stop();}catch(Exception ignored){}}
   if(worker!=null){try{worker.join(750);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}}
   if(record!=null){record.release();record=null;}
+  PictureReader picture=pictureReader;pictureReader=null;
+  if(picture!=null){lastPictureReport=picture.report();picture.stop();}
   if(projection!=null){if(callback!=null)projection.unregisterCallback(callback);projection.stop();projection=null;}
   level=0;
   if(!status.startsWith("Error")&&!status.startsWith("Capture ended"))status="Ready";

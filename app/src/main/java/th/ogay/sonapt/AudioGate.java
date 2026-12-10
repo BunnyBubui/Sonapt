@@ -10,7 +10,7 @@ public final class AudioGate {
    case "Explosion":case "Boom":case "Artillery fire":case "Eruption":return Detector.Kind.EXPLOSION;
    case "Gunshot, gunfire":case "Machine gun":case "Fusillade":case "Cap gun":case "Firecracker":case "Fireworks":return Detector.Kind.SHOT;
    case "Thunder":return Detector.Kind.THUNDER;
-   case "Whoosh, swoosh, swish":case "Whip":return mode==Detector.Mode.WUXIA?Detector.Kind.SWISH:null;
+   case "Whoosh, swoosh, swish":case "Whip":return Detector.Kind.SWISH;
    case "Thump, thud":case "Thunk":case "Bang":case "Slap, smack":case "Whack, thwack":case "Smash, crash":case "Shatter":return Detector.Kind.IMPACT;
    default:return null;
   }
@@ -28,14 +28,18 @@ public final class AudioGate {
   float sens=Math.max(0,Math.min(100,sensitivity))/100f;
   float threshold=.58f-.22f*sens;
   if(kind==Detector.Kind.IMPACT||kind==Detector.Kind.SWISH)threshold+=.12f;
+  if(kind!=null){
+   ModePolicy.Level level=ModePolicy.level(mode,kind);
+   if(level==ModePolicy.Level.OFF)return reject("Effect off in this mode");
+   threshold+=ModePolicy.offset(level);
+  }
   if(kind==null||best<threshold)return reject(speech>=.25f?"Speech blocked":music>=.30f?"Music blocked":"No confirmed effect");
   if(speech>=.22f){
    boolean strong=(kind==Detector.Kind.EXPLOSION||kind==Detector.Kind.SHOT||kind==Detector.Kind.THUNDER);
    if(!strong||best<.72f||best<speech+.15f)return reject("Speech blocked");
   }
   if(music>=.30f&&(best<.70f||best<music+.10f))return reject("Music blocked");
-  if(kind==Detector.Kind.SWISH&&best>=.78f)kind=Detector.Kind.ENERGY;
-  if(mode==Detector.Mode.BASS){if(kind==Detector.Kind.SWISH||kind==Detector.Kind.ENERGY||kind==Detector.Kind.SHOT)return reject("Bass mode, effect ignored");kind=Detector.Kind.BASS;}
+  if(kind==Detector.Kind.SWISH&&best>=.78f&&ModePolicy.allows(mode,Detector.Kind.ENERGY))kind=Detector.Kind.ENERGY;
   quietWindows=0;
   String message=label+" "+Math.round(best*100)+"%";
   if(latched==kind)return new Decision(null,0,message);

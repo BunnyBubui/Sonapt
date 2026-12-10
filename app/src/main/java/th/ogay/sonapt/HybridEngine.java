@@ -25,7 +25,7 @@ public final class HybridEngine {
     String n=names[i],l=n.toLowerCase(Locale.ROOT);
     speech[i]=i<44||l.contains("speech")||l.contains("conversation")||l.contains("chatter")||l.contains("narration")||l.contains("shout")||l.contains("scream")||l.contains("laughter")||l.contains("singing");
     music[i]=l.contains("music")||l.contains("drum")||l.contains("musical instrument")||l.equals("percussion")||l.equals("song");
-    effects[i]=kind(n,Detector.Mode.WUXIA);
+    effects[i]=kind(n);
    }
   }
   public Context classify(float[] scores,long time,Detector.Mode mode){
@@ -35,7 +35,7 @@ public final class HybridEngine {
     float v=scores[i];if(!Float.isFinite(v)||v<0||v>1)continue;
     if(speech[i])sp=Math.max(sp,v);if(music[i])mu=Math.max(mu,v);
     Detector.Kind effect=effects[i];
-    if(effect==Detector.Kind.SWISH&&mode!=Detector.Mode.WUXIA)continue;
+    if(effect!=null&&!ModePolicy.allows(mode,effect))continue;
     if(effect!=null&&v>best){best=v;k=effect;label=labels[i];}
    }
    return new Context(time,sp,mu,k,best,label);
@@ -44,20 +44,23 @@ public final class HybridEngine {
  public static Context classify(String[] labels,float[] scores,long time,Detector.Mode mode){
   return new LabelIndex(labels).classify(scores,time,mode);
  }
- private static Detector.Kind kind(String n,Detector.Mode mode){
+ private static Detector.Kind kind(String n){
   switch(n){
    case "Explosion":case "Boom":case "Artillery fire":case "Eruption":return Detector.Kind.EXPLOSION;
    case "Gunshot, gunfire":case "Machine gun":case "Fusillade":case "Cap gun":case "Firecracker":case "Fireworks":return Detector.Kind.SHOT;
    case "Thunder":return Detector.Kind.THUNDER;
-   case "Whoosh, swoosh, swish":case "Whip":return mode==Detector.Mode.WUXIA?Detector.Kind.SWISH:null;
+   case "Whoosh, swoosh, swish":case "Whip":return Detector.Kind.SWISH;
    case "Thump, thud":case "Thunk":case "Bang":case "Slap, smack":case "Whack, thwack":case "Smash, crash":case "Shatter":case "Crash":case "Clang":case "Clink, chink":case "Crack":case "Crushing":case "Breaking":case "Pop":case "Punch":case "Clatter":return Detector.Kind.IMPACT;
    default:return null;
   }
  }
- private boolean permitted(Context c,TransientDetector.Onset o,int sensitivity){
+ private boolean permitted(Context c,TransientDetector.Onset o,int sensitivity,Detector.Mode mode){
   if(c==null||c.kind()==null)return false;
+  ModePolicy.Level level=ModePolicy.level(mode,c.kind());
+  if(level==ModePolicy.Level.OFF)return false;
   float threshold=.47f-.22f*Math.max(0,Math.min(100,sensitivity))/100f;
   if(c.kind()==Detector.Kind.IMPACT||c.kind()==Detector.Kind.SWISH)threshold+=.04f;
+  threshold+=ModePolicy.offset(level);
   if(!o.strong())threshold+=.10f;
   threshold=Math.max(.25f,threshold+lab.thresholdOffset());
   if(c.score()<threshold)return false;
@@ -70,10 +73,11 @@ public final class HybridEngine {
   if(c==null||c.kind()==null||hint==null||!o.strong()||lab.response()==LabConfig.Response.PRECISION)return false;
   if(c.speech()>=.16f||c.music()>=.24f||c.score()<.20f||hint.confidence()<.80f)return false;
   return switch(hint.type()){
-   case IMPACT,METAL -> c.kind()==Detector.Kind.IMPACT;
-   case SWISH,ENERGY -> mode==Detector.Mode.WUXIA&&(c.kind()==Detector.Kind.SWISH||c.kind()==Detector.Kind.IMPACT);
-   case EXPLOSION -> c.kind()==Detector.Kind.EXPLOSION;
-   case SHOT -> c.kind()==Detector.Kind.SHOT;
+   case IMPACT,METAL -> c.kind()==Detector.Kind.IMPACT&&ModePolicy.rescues(mode,Detector.Kind.IMPACT);
+   case SWISH -> ModePolicy.rescues(mode,Detector.Kind.SWISH)&&(c.kind()==Detector.Kind.SWISH||c.kind()==Detector.Kind.IMPACT);
+   case ENERGY -> ModePolicy.rescues(mode,Detector.Kind.ENERGY)&&(c.kind()==Detector.Kind.SWISH||c.kind()==Detector.Kind.IMPACT);
+   case EXPLOSION -> c.kind()==Detector.Kind.EXPLOSION&&ModePolicy.rescues(mode,Detector.Kind.EXPLOSION);
+   case SHOT -> c.kind()==Detector.Kind.SHOT&&ModePolicy.rescues(mode,Detector.Kind.SHOT);
    default -> false;
   };
  }
@@ -81,15 +85,16 @@ public final class HybridEngine {
   return emit(o,c,now,gap,mode,sensitivity,path,null);
  }
  private Pulse emit(TransientDetector.Onset o,Context c,long now,int gap,Detector.Mode mode,int sensitivity,String path,ImpactNet.Prediction hint){
-  boolean normal=permitted(c,o,sensitivity),extra=rescue(c,o,hint,mode);
-  if(now-lastPulse<lab.effectiveGap(gap)||(!normal&&!extra))return null;
+  boolean normal=permitted(c,o,sensitivity,mode),extra=rescue(c,o,hint,mode);
+  if(now-lastPulse<lab.effectiveGap(ModePolicy.gap(mode,gap))||(!normal&&!extra))return null;
   Detector.Kind k=c.kind();
-  if(extra&&mode==Detector.Mode.WUXIA&&(k==Detector.Kind.IMPACT||k==Detector.Kind.SWISH)){
-   if(hint.type()==ImpactNet.Type.ENERGY&&hint.confidence()>=.85f)k=Detector.Kind.ENERGY;
-   else if(hint.type()==ImpactNet.Type.SWISH)k=Detector.Kind.SWISH;
+  if(extra&&(k==Detector.Kind.IMPACT||k==Detector.Kind.SWISH)){
+   if(hint.type()==ImpactNet.Type.ENERGY&&hint.confidence()>=.85f&&ModePolicy.rescues(mode,Detector.Kind.ENERGY))k=Detector.Kind.ENERGY;
+   else if(hint.type()==ImpactNet.Type.SWISH&&ModePolicy.rescues(mode,Detector.Kind.SWISH))k=Detector.Kind.SWISH;
   }
   if(!normal)path="ImpactNet + YAMNet";
-  if(mode==Detector.Mode.BASS){if(k==Detector.Kind.SHOT||k==Detector.Kind.SWISH)return null;k=Detector.Kind.BASS;}
+  // A thud that is almost all low rumble is played as a bass rumble, in the modes that have one.
+  if(k==Detector.Kind.IMPACT&&o.bass()>=ModePolicy.rumbleShare(mode))k=Detector.Kind.BASS;
   lastPulse=now;lastSlow=now;slowKind=c.kind();return new Pulse(o.time(),k,o.strength(),o.bass(),o.roughness(),path);
  }
  public synchronized Pulse onset(TransientDetector.Onset o,long now,int gap,Detector.Mode mode,int sensitivity){
@@ -124,7 +129,7 @@ public final class HybridEngine {
    TransientDetector.Onset o=pending[i];if(o==null)continue;
    if(now-o.time()>lab.response().pendingMs||o.time()<=lastPulse){pending[i]=null;hints[i]=null;continue;}
    // A classification window must actually contain the onset to confirm it.
-   if(o.time()>c.at()||(!permitted(c,o,sensitivity)&&!rescue(c,o,hints[i],mode)))continue;
+   if(o.time()>c.at()||(!permitted(c,o,sensitivity,mode)&&!rescue(c,o,hints[i],mode)))continue;
    if(chosen==null||o.time()>chosen.time()){chosen=o;slot=i;}
   }
   if(chosen!=null){
@@ -134,9 +139,9 @@ public final class HybridEngine {
   // Slow rolling effects do not need a discrete transient. No loudness-only fallback.
   boolean rolling=c.kind()==Detector.Kind.THUNDER||c.kind()==Detector.Kind.EXPLOSION;
   if(c.kind()==null||c.score()<.30f){slowKind=null;return null;}
-  if(rolling&&c.score()>=.70f&&c.speech()<.22f&&c.music()<.30f&&rms>.025f
-     &&now-lastPulse>=lab.effectiveGap(gap)&&(slowKind!=c.kind()||now-lastSlow>=700)){
-   Detector.Kind k=mode==Detector.Mode.BASS?Detector.Kind.BASS:c.kind();
+  if(rolling&&ModePolicy.allows(mode,c.kind())&&c.score()>=.70f+ModePolicy.offset(ModePolicy.level(mode,c.kind()))&&c.speech()<.22f&&c.music()<.30f&&rms>.025f
+     &&now-lastPulse>=lab.effectiveGap(ModePolicy.gap(mode,gap))&&(slowKind!=c.kind()||now-lastSlow>=700)){
+   Detector.Kind k=c.kind();
    lastPulse=now;lastSlow=now;slowKind=c.kind();
    return new Pulse(c.at(),k,Math.max(.35f,Math.min(1f,(float)Math.sqrt(rms*3))),.65f,.15f,"AI rolling effect");
   }

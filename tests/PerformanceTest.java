@@ -19,12 +19,14 @@ public final class PerformanceTest {
   PerfStats.Snapshot p=s.snapshot();
   check(p.aiCount()==100&&p.aiMean()==50.5&&p.aiP95()==100,"bounded histogram");
   check(p.silent()==1&&p.windowDrops()==1&&p.pulseDrops()==1&&p.dispatchP95()==15,"counters");
-  String[] labels=new String[521];Arrays.fill(labels,"Other");labels[0]="Speech";labels[140]="Music";labels[420]="Explosion";labels[450]="Whoosh, swoosh, swish";labels[451]="Thump, thud";
+  String[] labels=new String[521];Arrays.fill(labels,"Other");labels[0]="Speech";labels[140]="Music";labels[420]="Explosion";labels[450]="Whoosh, swoosh, swish";labels[451]="Thump, thud";labels[452]="Thunder";
   HybridEngine.LabelIndex index=new HybridEngine.LabelIndex(labels);
   float[] scores=new float[521];scores[0]=.35f;scores[140]=.12f;scores[450]=.9f;scores[451]=.4f;
   check(index.classify(scores,10,Detector.Mode.WUXIA).kind()==Detector.Kind.SWISH,"wuxia label");
-  check(index.classify(scores,10,Detector.Mode.CINEMA).kind()==Detector.Kind.IMPACT,"other modes");
-  check(index.classify(scores,10,Detector.Mode.CINEMA).speech()==.35f,"speech unchanged");
+  scores[452]=.95f;
+  check(index.classify(scores,10,Detector.Mode.GAMING).kind()==Detector.Kind.SWISH,"thunder is off in gaming");
+  check(index.classify(scores,10,Detector.Mode.BLOCKBUSTER).kind()==Detector.Kind.THUNDER,"thunder in blockbuster");
+  check(index.classify(scores,10,Detector.Mode.BLOCKBUSTER).speech()==.35f,"speech unchanged");
   ImpactNet model=ImpactNet.load(new FileInputStream(args[0]));Random r=new Random(12);short[] clip=new short[ImpactNet.SAMPLES];
   for(int i=0;i<100;i++){
    for(int j=0;j<clip.length;j++)clip[j]=(short)r.nextInt(20000);
