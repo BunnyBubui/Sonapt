@@ -1,7 +1,7 @@
 import th.ogay.sonapt.*;
 public class HybridEngineTest {
  static void check(boolean v,String m){if(!v)throw new AssertionError(m);}
- static final Detector.Mode MODE=Detector.Mode.WUXIA;
+ static final Detector.Mode MODE=Detector.Mode.BLOCKBUSTER;
  static TransientDetector.Onset onset(long t){return new TransientDetector.Onset(t,.9f,.3f,.6f,4,true);}
  static HybridEngine.Context ctx(long t,float speech,float music,float effect){return new HybridEngine.Context(t,speech,music,Detector.Kind.IMPACT,effect,"Thump, thud");}
  static HybridEngine.Pulse update(HybridEngine h,HybridEngine.Context c,long t){return h.update(c,t,80,MODE,65,.08f);}

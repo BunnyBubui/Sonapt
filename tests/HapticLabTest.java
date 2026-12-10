@@ -3,7 +3,7 @@ public final class HapticLabTest {
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  static LabConfig cfg(LabConfig.Response r,int i,int b,int s,int d,int t,boolean speech,boolean music){return new LabConfig(r,i,b,s,50,d,t,speech,music);}
  static int peak(HapticEnvelope.Pattern p){int max=0;for(int a:p.amplitudes())max=Math.max(a,max);return max;}
- static final Detector.Kind IMP=Detector.Kind.IMPACT;static final Detector.Mode W=Detector.Mode.WUXIA;
+ static final Detector.Kind IMP=Detector.Kind.IMPACT;static final Detector.Mode W=Detector.Mode.BLOCKBUSTER;
  static TransientDetector.Onset o(long t){return new TransientDetector.Onset(t,.6f,.5f,.5f,4,true);}
  static HybridEngine.Context c(long t,float speech,float music,float score){return new HybridEngine.Context(t,speech,music,IMP,score,"Impact");}
  static HybridEngine.Pulse eval(LabConfig l,float speech,float music,float score){

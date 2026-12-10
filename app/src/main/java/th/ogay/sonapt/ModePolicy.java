@@ -9,16 +9,16 @@ public final class ModePolicy {
  public enum Level { OFF, STRICT, NORMAL, STRONG }
  private ModePolicy(){}
 
- //                       Adaptive           Blockbuster        Wuxia              Gaming
+ //                       Adaptive           Blockbuster        Gaming
  private static final Level S=Level.STRICT,N=Level.NORMAL,G=Level.STRONG,X=Level.OFF;
  private static final Level[][] TABLE={
-  /* EXPLOSION */ {N,G,N,N},
-  /* SHOT      */ {N,G,S,G},
-  /* SWISH     */ {S,S,G,S},
-  /* ENERGY    */ {S,S,G,X},
-  /* IMPACT    */ {N,N,N,G},
-  /* THUNDER   */ {N,G,S,X},
-  /* BASS      */ {S,G,X,X},
+  /* EXPLOSION */ {N,G,N},
+  /* SHOT      */ {N,G,G},
+  /* SWISH     */ {S,G,S},
+  /* ENERGY    */ {S,G,X},
+  /* IMPACT    */ {N,N,G},
+  /* THUNDER   */ {N,G,X},
+  /* BASS      */ {S,G,X},
  };
 
  /** The level of one effect in one mode. */

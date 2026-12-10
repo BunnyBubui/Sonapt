@@ -22,7 +22,7 @@ public final class PerformanceTest {
   String[] labels=new String[521];Arrays.fill(labels,"Other");labels[0]="Speech";labels[140]="Music";labels[420]="Explosion";labels[450]="Whoosh, swoosh, swish";labels[451]="Thump, thud";labels[452]="Thunder";
   HybridEngine.LabelIndex index=new HybridEngine.LabelIndex(labels);
   float[] scores=new float[521];scores[0]=.35f;scores[140]=.12f;scores[450]=.9f;scores[451]=.4f;
-  check(index.classify(scores,10,Detector.Mode.WUXIA).kind()==Detector.Kind.SWISH,"wuxia label");
+  check(index.classify(scores,10,Detector.Mode.BLOCKBUSTER).kind()==Detector.Kind.SWISH,"swish label");
   scores[452]=.95f;
   check(index.classify(scores,10,Detector.Mode.GAMING).kind()==Detector.Kind.SWISH,"thunder is off in gaming");
   check(index.classify(scores,10,Detector.Mode.BLOCKBUSTER).kind()==Detector.Kind.THUNDER,"thunder in blockbuster");

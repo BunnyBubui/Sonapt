@@ -10,13 +10,9 @@
    <ImageView android:id="@+id/nm_i1" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"/>
    <TextView android:id="@+id/nm_l1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
   </LinearLayout>
-  <LinearLayout android:id="@+id/nm_t2" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:gravity="center" android:orientation="vertical" android:background="@drawable/notif_tile_off">
+  <LinearLayout android:id="@+id/nm_t2" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:background="@drawable/notif_tile_off">
    <ImageView android:id="@+id/nm_i2" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"/>
    <TextView android:id="@+id/nm_l2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
-  </LinearLayout>
-  <LinearLayout android:id="@+id/nm_t3" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:background="@drawable/notif_tile_off">
-   <ImageView android:id="@+id/nm_i3" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"/>
-   <TextView android:id="@+id/nm_l3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
   </LinearLayout>
  </LinearLayout>
 </LinearLayout>

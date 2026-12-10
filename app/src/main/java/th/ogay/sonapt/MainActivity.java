@@ -346,12 +346,12 @@ public final class MainActivity extends Activity {
   Motion.press(row,true);parent.addView(row,lp(-1,-2));return row;
  }
  private void profileGrid(LinearLayout parent){
-  Detector.Mode[] modes=Detector.Mode.values();String current=Detector.Mode.parse(prefs.getString("mode","WUXIA")).name();
+  Detector.Mode[] modes=Detector.Mode.values();String current=Detector.Mode.parse(prefs.getString("mode","BLOCKBUSTER")).name();
   List<ChoiceView> tiles=new ArrayList<>();profileTiles=tiles;profileModes=modes;
   for(int i=0;i<modes.length;i+=2){
    LinearLayout row=horizontal();
    for(int j=i;j<i+2;j++){
-    if(j>=modes.length){row.addView(new View(this),new LinearLayout.LayoutParams(0,dp(100),1f));break;}
+    if(j>=modes.length)break;
     Detector.Mode mode=modes[j];boolean active=mode.name().equals(current);
     ChoiceView tile=new ChoiceView(this,pal,20,surface,true);tile.setOrientation(LinearLayout.VERTICAL);tile.setPadding(dp(13),dp(13),dp(13),dp(13));tile.setMinimumHeight(dp(107));
     LinearLayout tr=horizontal();ImageView ic=icon(modeIcon(mode),muted,24);tr.addView(ic);tr.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));
@@ -364,14 +364,14 @@ public final class MainActivity extends Activity {
      for(ChoiceView c:tiles)c.setChosen(c==tile,true);
     });
     Motion.press(tile,true);
-    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1f);p.setMargins(j==i?0:dp(5),0,j==i?dp(5):0,0);row.addView(tile,p);
+    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1f);boolean alone=i+1>=modes.length;p.setMargins(alone||j==i?0:dp(5),0,alone||j!=i?0:dp(5),0);row.addView(tile,p);
    }
    parent.addView(row,lp(-1,-2));space(parent,9);
   }
  }
- private int modeIcon(Detector.Mode m){switch(m){case BLOCKBUSTER:return R.drawable.ic_film;case WUXIA:return R.drawable.ic_spark;case GAMING:return R.drawable.ic_game;default:return R.drawable.ic_listen;}}
+ private int modeIcon(Detector.Mode m){switch(m){case BLOCKBUSTER:return R.drawable.ic_film;case GAMING:return R.drawable.ic_game;default:return R.drawable.ic_listen;}}
  private String modeTitle(Detector.Mode m){return ListenNotification.title(m);}
- private String modeDescription(Detector.Mode m){switch(m){case BLOCKBUSTER:return "Blasts, shots, thunder";case WUXIA:return "Swords and energy";case GAMING:return "Fast game effects";default:return "Mixed content";}}
+ private String modeDescription(Detector.Mode m){switch(m){case BLOCKBUSTER:return "Swords, blasts, thunder";case GAMING:return "Fast game effects";default:return "Mixed content";}}
 
  // ---------- Haptics ----------
  private void buildHaptics(){
@@ -516,7 +516,7 @@ public final class MainActivity extends Activity {
  /** Moves the profile tiles when the mode was changed from the notification. */
  private void syncProfile(){
   if(profileTiles==null||profileModes==null)return;
-  String current=Detector.Mode.parse(prefs.getString("mode","WUXIA")).name();
+  String current=Detector.Mode.parse(prefs.getString("mode","BLOCKBUSTER")).name();
   for(int i=0;i<profileTiles.size()&&i<profileModes.length;i++){
    boolean on=profileModes[i].name().equals(current);
    if(profileTiles.get(i).chosen()!=on)profileTiles.get(i).setChosen(on,true);
@@ -551,7 +551,7 @@ public final class MainActivity extends Activity {
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"ImpactNet prototype","80 ms, synthetic-trained, "+CaptureService.impactStatus);
   if(Build.VERSION.SDK_INT>=36){
    space(body,22);sectionTitle("Notification",null);LinearLayout note=card(body);
-   toggleRow(note,"Live alert","Shows the mode in the status bar chip, with a button for the next mode. Turn off to get a row of four mode buttons in the notification instead.","live_alert",true);
+   toggleRow(note,"Live alert","Shows the mode in the status bar chip, with a button for the next mode. Turn off to get a row of three mode buttons in the notification instead.","live_alert",true);
   }
   space(body,22);sectionTitle("Performance","Local diagnostics for the current or last session.");LinearLayout perf=card(body);
   toggleRow(perf,"Adaptive idle economy",null,"adaptive_idle",true);
@@ -586,7 +586,7 @@ public final class MainActivity extends Activity {
   syncProfile();
   swap(status,active?"Listening":starting?"Starting":"Ready");
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
-  swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+", "+modeTitle(Detector.Mode.parse(prefs.getString("mode","WUXIA")))+", "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
+  swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+", "+modeTitle(Detector.Mode.parse(prefs.getString("mode","BLOCKBUSTER")))+", "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
   swap(aiStatus,active?(CaptureService.modelReady?"AI active":"Loading AI"):"AI standby");
   setAiStyle(active&&CaptureService.modelReady);
   flash(event,String.valueOf(CaptureService.event));
