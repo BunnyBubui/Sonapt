@@ -1,13 +1,18 @@
 <resources>
  <style name="SonaptLight" parent="android:style/Theme.Material.Light.NoActionBar">
-  <item name="android:colorAccent">#087B59</item>
+  <item name="android:colorAccent">#006B84</item>
   <item name="android:windowLightStatusBar">true</item>
-  <item name="android:windowBackground">#F3F6F5</item>
+  <item name="android:windowBackground">#F3F6FB</item>
   <item name="android:fontFamily">sans</item>
  </style>
  <style name="SonaptDark" parent="android:style/Theme.Material.NoActionBar">
-  <item name="android:colorAccent">#8CE7C4</item>
-  <item name="android:windowBackground">#101619</item>
+  <item name="android:colorAccent">#3CD9F0</item>
+  <item name="android:windowBackground">#090B11</item>
   <item name="android:fontFamily">sans</item>
+ </style>
+ <!-- Shown by Android before the first screen. It follows the system dark mode so the launch has no white or grey flash. -->
+ <style name="SonaptSplash" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowBackground">#F3F6FB</item>
+  <item name="android:windowLightStatusBar">true</item>
  </style>
 </resources>

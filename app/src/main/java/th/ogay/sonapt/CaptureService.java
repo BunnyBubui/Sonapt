@@ -64,7 +64,7 @@ public final class CaptureService extends Service {
    nm.createNotificationChannel(new NotificationChannel("sonapt","Sonapt listening",NotificationManager.IMPORTANCE_LOW));
    PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
    PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,CaptureService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-   Notification notif=new Notification.Builder(this,"sonapt").setSmallIcon(R.drawable.ic_sonapt).setContentTitle("Sonapt • Listening").setContentText(internal?"Internal audio":"Microphone").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
+   Notification notif=new Notification.Builder(this,"sonapt").setSmallIcon(R.drawable.ic_stat_sonapt).setContentTitle("Sonapt • Listening").setContentText(internal?"Internal audio":"Microphone").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
    if(Build.VERSION.SDK_INT>=30)startForeground(7,notif,internal?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION:ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
    else startForeground(7,notif,internal?ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION:0);
    AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();

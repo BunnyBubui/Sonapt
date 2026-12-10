@@ -5,7 +5,6 @@ import android.content.pm.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
-import android.widget.Toast;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.*;
@@ -26,7 +25,8 @@ final class Updater {
  String version(){try{return installed().versionName;}catch(Exception ex){return "Unknown";}}
  private boolean testBuild(){return a.getPackageName().endsWith(".debug");}
  private File apk(){return new File(new File(a.getCacheDir(),"updates"),"sonapt.apk");}
- private void notice(String s){if(!a.isFinishing()&&!a.isDestroyed())Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
+ private void notice(String s){Toaster.show(a,s,4200);}
+ private Palette pal(){return Palette.current!=null?Palette.current:Palette.of(true);}
  private void ui(Runnable r){a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed())r.run();});}
  private void work(Runnable r){if(!busy.compareAndSet(false,true)){notice("Update operation already running");return;}new Thread(()->{try{r.run();}finally{busy.set(false);}},"sonapt-update").start();}
  private static HttpURLConnection open(String url)throws Exception {
@@ -59,7 +59,7 @@ final class Updater {
    long code=m.getLong("versionCode");String version=m.getString("versionName");String sha=m.getString("sha256");
    if(!version.matches("[0-9]+[.][0-9]+([.][0-9]+)?")||!sha.matches("[a-fA-F0-9]{64}"))throw new IOException("Invalid release metadata");
    if(code<=installed().getLongVersionCode()){ui(()->notice("You already have the latest version"));return;}
-   ui(()->new AlertDialog.Builder(a).setTitle("Sonapt "+version+" available").setMessage("Download and install over your current version? Your settings will be preserved.").setNegativeButton("Later",null).setPositiveButton("Download",(d,w)->download(version,code,sha)).show());
+   ui(()->Dialogs.ask(a,pal(),"Sonapt "+version+" available","Download and install over your current version? Your settings will be preserved.","Download","Later",()->download(version,code,sha)));
   }catch(Exception ex){ui(()->notice("Update check failed: "+ex.getMessage()));}});
  }
  private void download(String version,long code,String sha){
@@ -96,7 +96,7 @@ final class Updater {
  private void requestInstall(){
   try{
    if(!a.getPackageManager().canRequestPackageInstalls()){
-    new AlertDialog.Builder(a).setTitle("Allow Sonapt to install updates").setMessage("Enable Allow from this source, return to Sonapt, then press Install downloaded update. Android will ask for confirmation.").setNegativeButton("Cancel",null).setPositiveButton("Open settings",(d,w)->{try{a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));}catch(Exception ex){notice(ex.getMessage());}}).show();return;
+    Dialogs.ask(a,pal(),"Allow Sonapt to install updates","Enable Allow from this source, return to Sonapt, then press Install downloaded update. Android will ask for confirmation.","Open settings","Cancel",()->{try{a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));}catch(Exception ex){notice(ex.getMessage());}});return;
    }
    a.stopService(new Intent(a,CaptureService.class));
    Uri uri=Uri.parse("content://"+a.getPackageName()+".updates/sonapt.apk");
