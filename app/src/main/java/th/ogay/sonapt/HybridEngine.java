@@ -99,6 +99,7 @@ public final class HybridEngine {
  }
  public synchronized Pulse onset(TransientDetector.Onset o,long now,int gap,Detector.Mode mode,int sensitivity){
   if(o==null)return null;
+  if(mode==Detector.Mode.MUSIC)return beat(o,now,gap,sensitivity);
   // Fast path requires a recent positive AI context and a strong fresh onset.
   if(lab.response().fast&&o.strong()&&context!=null&&now-context.at()>=0&&now-context.at()<=lab.response().contextMs
      &&context.speech()<.22f&&context.music()<.30f&&context.score()>=lab.response().fastScore){
@@ -106,6 +107,27 @@ public final class HybridEngine {
   }
   pending[cursor]=o;hints[cursor]=null;cursor=(cursor+1)%pending.length;return null;
  }
+ /**
+  * Music mode. The music is the content, so an onset does not wait for the AI to name it and the music filter is off.
+  * A hit with a lot of low-band energy (a kick drum) plays as a bass pulse, any other clear hit as an impact.
+  * Talking with no music under it is skipped when the AI has heard it lately.
+  * A faint, bright onset (a hi-hat) is skipped, and two beats are at least ModePolicy.MUSIC_GAP apart.
+  */
+ private Pulse beat(TransientDetector.Onset o,long now,int gap,int sensitivity){
+  Context c=context;
+  if(c!=null&&now-c.at()<=800&&c.speech()>=.50f&&c.music()<.30f)return null;
+  float need=.52f-.22f*Math.max(0,Math.min(100,sensitivity))/100f;
+  if(o.strength()<need)return null;
+  boolean clear=o.strong()||o.bass()>=.35f||o.strength()>=.55f;
+  if(!clear)return null;
+  if(now-lastPulse<lab.effectiveGap(ModePolicy.gap(Detector.Mode.MUSIC,gap)))return null;
+  Detector.Kind k=o.bass()>=ModePolicy.rumbleShare(Detector.Mode.MUSIC)?Detector.Kind.BASS:Detector.Kind.IMPACT;
+  lastPulse=now;lastSlow=now;
+  return new Pulse(o.time(),k,o.strength(),o.bass(),o.roughness(),BEAT_PATH);
+ }
+ /** The path name of a pulse made by Music mode. The glow uses it to draw a short beat pulse instead of the long effect shape. */
+ public static final String BEAT_PATH="Beat";
+
  /** A short prediction attaches only to the exact still-pending onset. */
  public synchronized Pulse refine(TransientDetector.Onset o,ImpactNet.Prediction hint,long now,int gap,Detector.Mode mode,int sensitivity){
   for(int i=0;i<pending.length;i++){
@@ -167,11 +189,11 @@ public final class HybridEngine {
  /**
   * The last chance for a hit that the AI did not confirm. Call about every 10 ms from the audio loop.
   * A pending onset that has waited long enough and jumped clearly above the recent level is played as a plain impact (or a bass rumble when it is mostly low).
-  * It is skipped in Precision response, in modes that have no impact effect, and while the AI hears speech.
+  * It is skipped in Precision response, in modes that have no impact effect, in Music mode (which never waits for the AI), and while the AI hears speech.
   * Normal accepts only strong jumps and also skips a very musical scene. High also accepts a clear but weaker jump.
   */
  public synchronized Pulse catchMissed(long now,int gap,Detector.Mode mode,Catch level){
-  if(level==null||level==Catch.OFF||lab.response()==LabConfig.Response.PRECISION||!ModePolicy.allows(mode,Detector.Kind.IMPACT))return null;
+  if(level==null||level==Catch.OFF||lab.response()==LabConfig.Response.PRECISION||mode==Detector.Mode.MUSIC||!ModePolicy.allows(mode,Detector.Kind.IMPACT))return null;
   Context c=context;
   if(c!=null&&(c.speech()>=.45f||(level==Catch.NORMAL&&c.music()>=.80f)))return null;
   if(now-lastPulse<lab.effectiveGap(ModePolicy.gap(mode,gap))||now-lastCaught<CATCH_GAP_MS)return null;

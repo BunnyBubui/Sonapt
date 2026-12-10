@@ -22,6 +22,12 @@ public final class GlowFxTest {
   check(GlowFx.envelope(Detector.Kind.ENERGY,350f)<GlowFx.envelope(Detector.Kind.ENERGY,700f),"energy builds up before it releases");
   check(GlowFx.envelope(Detector.Kind.THUNDER,140f)<GlowFx.envelope(Detector.Kind.THUNDER,55f),"thunder flickers");
   check(GlowFx.envelope(Detector.Kind.BASS,420f)==0f&&GlowFx.envelope(Detector.Kind.BASS,600f)>.6f,"bass breathes twice");
+  // A beat in Music mode is one short pulse: up fast, down once, gone by 0.32 s.
+  check(GlowFx.beatEnvelope(0f)==0f&&GlowFx.beatEnvelope(45f)==1f&&GlowFx.beatEnvelope(320f)==0f&&GlowFx.beatEnvelope(500f)==0f,"beat pulse ends");
+  float prev=1f;boolean falling=true;
+  for(float ms=45f;ms<320f;ms+=5f){float v=GlowFx.beatEnvelope(ms);if(v>prev+1e-6f)falling=false;prev=v;}
+  check(falling,"a beat has one peak only");
+  check(GlowFx.BEAT_MS<GlowFx.lifeMs(Detector.Kind.BASS)&&GlowFx.BEAT_MS<GlowFx.lifeMs(Detector.Kind.IMPACT),"a beat is shorter than the long effects");
   System.out.println("Screen glow envelope tests passed");
  }
 }

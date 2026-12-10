@@ -66,12 +66,13 @@ final class GlowOverlay {
  /**
   * Lights the screen for one effect. With "Follow the picture" on, the colours come from the last few frames of the video.
   * With "Light follows the sound" on, hits, blasts and energy last as long as the sound does, counted from [onsetMs] on the clock of the audio loop.
+  * [roughness] and [bass] (0 to 1) shape the signature looks. A [beat] from Music mode is one short pulse: it does not follow the sound and draws no signature shape.
   * Safe to call from any thread.
   */
- void fire(Detector.Kind kind,float strength,long onsetMs){
+ void fire(Detector.Kind kind,float strength,long onsetMs,float roughness,float bass,boolean beat){
   GlowView v=view;if(v==null)return;
   PictureColors.Scene scene=history!=null&&prefs.getBoolean("glow_video",true)?history.recent(SystemClock.uptimeMillis(),RECENT_MS):null;
-  SoundFollow.Track track=follow!=null&&SoundFollow.follows(kind)&&followsSound(prefs)?follow.begin(onsetMs,kind):null;
-  v.fire(kind,strength,scene,track);
+  SoundFollow.Track track=!beat&&follow!=null&&SoundFollow.follows(kind)&&followsSound(prefs)?follow.begin(onsetMs,kind):null;
+  v.fire(kind,strength,scene,track,roughness,bass,beat);
  }
 }

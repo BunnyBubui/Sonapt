@@ -127,7 +127,7 @@ public final class CaptureService extends Service {
   PictureReader r=pictureReader;if(r!=null)r.reshape();
  }
  private void onEffect(HybridEngine.Pulse p){
-  GlowOverlay g=glow;if(g!=null)g.fire(p.kind(),p.strength(),p.onset());
+  GlowOverlay g=glow;if(g!=null)g.fire(p.kind(),p.strength(),p.onset(),p.roughness(),p.bass(),HybridEngine.BEAT_PATH.equals(p.path()));
   flashChip(p.kind());
  }
  /** Switches mode from the notification. The settings listener then updates the engine and the notification. */
@@ -222,7 +222,7 @@ public final class CaptureService extends Service {
     }
     if(modelReady&&onset!=null){
      HybridEngine.Pulse pulse=hybrid.onset(onset,now,gap,mode,sensitivity);submit(pulse);
-     if(pulse==null&&impactReady){shortPending=onset;due=frame+4;shortLab=lab;shortMode=mode;}
+     if(pulse==null&&impactReady&&mode!=Detector.Mode.MUSIC){shortPending=onset;due=frame+4;shortLab=lab;shortMode=mode;}
     }
     if(modelReady){HybridEngine.Pulse added=hybrid.catchMissed(now,gap,mode,catchHits);if(added!=null){caughtHits++;submit(added);}}
     double frameEnergy=0;

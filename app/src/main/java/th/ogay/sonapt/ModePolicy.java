@@ -8,17 +8,19 @@ package th.ogay.sonapt;
 public final class ModePolicy {
  public enum Level { OFF, STRICT, NORMAL, STRONG }
  private ModePolicy(){}
+ /** The shortest time between two beats in Music mode, in milliseconds. A fast hi-hat then does not buzz the motor. */
+ public static final int MUSIC_GAP=170;
 
- //                       Adaptive           Wuxia Cinema        Gaming
+ //                       Adaptive           Wuxia Cinema        Gaming            Music
  private static final Level S=Level.STRICT,N=Level.NORMAL,G=Level.STRONG,X=Level.OFF;
  private static final Level[][] TABLE={
-  /* EXPLOSION */ {N,G,N},
-  /* SHOT      */ {N,G,G},
-  /* SWISH     */ {S,G,S},
-  /* ENERGY    */ {S,G,X},
-  /* IMPACT    */ {N,N,G},
-  /* THUNDER   */ {N,G,X},
-  /* BASS      */ {S,G,X},
+  /* EXPLOSION */ {N,G,N,X},
+  /* SHOT      */ {N,G,G,X},
+  /* SWISH     */ {S,G,S,X},
+  /* ENERGY    */ {S,G,X,X},
+  /* IMPACT    */ {N,N,G,G},
+  /* THUNDER   */ {N,G,X,X},
+  /* BASS      */ {S,G,X,G},
  };
 
  /** The level of one effect in one mode. */
@@ -57,6 +59,7 @@ public final class ModePolicy {
 
  /** Gaming repeats faster. Every other mode keeps the gap the user chose. The engine still applies its own floor. */
  public static int gap(Detector.Mode mode,int requested){
+  if(mode==Detector.Mode.MUSIC)return Math.max(MUSIC_GAP,requested);
   return mode==Detector.Mode.GAMING?Math.max(65,Math.round(requested*.75f)):requested;
  }
 }

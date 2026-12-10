@@ -24,6 +24,16 @@ public final class GlowFx {
   K_THUNDER={0,0,55,1,140,.15f,225,.95f,390,.3f,505,.8f,1060,0},
   K_BASS={0,0,180,.8f,420,0,600,.7f,900,0};
 
+ /** One short pulse for a beat in Music mode: up in 45 ms, gone by 320 ms, with no second peak, so the beats of a song do not turn into a flicker. */
+ private static final float[] K_BEAT={0,0,45,1,320,0};
+ /** How long the light of a beat lasts, in milliseconds. */
+ public static final float BEAT_MS=320f;
+ /** Brightness of a beat's light from 0 to 1, [ms] milliseconds after it started. */
+ public static float beatEnvelope(float ms){
+  if(ms<=0f||ms>=BEAT_MS)return 0f;
+  return ms<=K_BEAT[2]?ms/K_BEAT[2]:1f-(ms-K_BEAT[2])/(BEAT_MS-K_BEAT[2]);
+ }
+
  /** The look of an effect. When [byEffect] is false every effect uses the app's cyan and keeps only its own ring setting. */
  public static Look look(Detector.Kind kind,boolean byEffect){
   Look l=own(kind);

@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
  private SignalView signal;
  private LinearLayout sourceChoices;
  private GlowView glowPreview;
+ private TextView previewNote;
  private TextView glowAllow,pictureNote;
  private Boolean glowAllowShown;
  private List<ChoiceView> profileTiles;
@@ -191,7 +192,7 @@ public final class MainActivity extends Activity {
   navAnim.start();
   Motion.pop(navIcons[tab],1.22f);
  }
- private void detachLive(){status=detail=event=sourceStatus=aiStatus=pulseStatus=levelLabel=power=null;signal=null;sourceChoices=null;powerBg=aiBg=null;powerOn=false;aiOn=false;glowPreview=null;glowAllow=null;pictureNote=null;glowAllowShown=null;profileTiles=null;profileModes=null;}
+ private void detachLive(){status=detail=event=sourceStatus=aiStatus=pulseStatus=levelLabel=power=null;signal=null;sourceChoices=null;powerBg=aiBg=null;powerOn=false;aiOn=false;glowPreview=null;previewNote=null;glowAllow=null;pictureNote=null;glowAllowShown=null;profileTiles=null;profileModes=null;}
  private void inflate(){
   detachLive();
   scroll.removeAllViews();body=vertical();body.setPadding(dp(20),dp(18),dp(20),dp(24));scroll.addView(body,lp(-1,-2));
@@ -369,9 +370,9 @@ public final class MainActivity extends Activity {
    parent.addView(row,lp(-1,-2));space(parent,9);
   }
  }
- private int modeIcon(Detector.Mode m){switch(m){case WUXIA_CINEMA:return R.drawable.ic_film;case GAMING:return R.drawable.ic_game;default:return R.drawable.ic_listen;}}
+ private int modeIcon(Detector.Mode m){switch(m){case WUXIA_CINEMA:return R.drawable.ic_film;case GAMING:return R.drawable.ic_game;case MUSIC:return R.drawable.ic_music;default:return R.drawable.ic_listen;}}
  private String modeTitle(Detector.Mode m){return ListenNotification.title(m);}
- private String modeDescription(Detector.Mode m){switch(m){case WUXIA_CINEMA:return "Swords, blasts, thunder";case GAMING:return "Fast game effects";default:return "Mixed content";}}
+ private String modeDescription(Detector.Mode m){switch(m){case WUXIA_CINEMA:return "Swords, blasts, thunder";case GAMING:return "Fast game effects";case MUSIC:return "Beats and bass";default:return "Mixed content";}}
 
  // ---------- Haptics ----------
  private void buildHaptics(){
@@ -444,7 +445,7 @@ public final class MainActivity extends Activity {
   PillSwitch sw=new PillSwitch(this,pal);sw.setChecked(prefs.getBoolean(key,def),false);row.addView(sw,lp(dp(50),dp(30)));
   row.setContentDescription(title);row.setFocusable(true);
   row.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName("android.widget.Switch");info.setCheckable(true);info.setChecked(sw.isChecked());}});
-  row.setOnClickListener(v->{boolean on=!sw.isChecked();sw.setChecked(on,true);prefs.edit().putBoolean(key,on).apply();if("glow_color".equals(key)&&glowPreview!=null)glowPreview.setByEffect(on);if("glow_video".equals(key)&&glowPreview!=null)glowPreview.setFollowPicture(on);});
+  row.setOnClickListener(v->{boolean on=!sw.isChecked();sw.setChecked(on,true);prefs.edit().putBoolean(key,on).apply();if("glow_color".equals(key)&&glowPreview!=null)glowPreview.setByEffect(on);if("glow_video".equals(key)&&glowPreview!=null)glowPreview.setFollowPicture(on);if("glow_signature".equals(key)&&glowPreview!=null){glowPreview.setSignature(on);if(previewNote!=null)previewNote.setText(on?"Preview plays each effect in turn":"Preview with an explosion");}});
   Motion.press(row,true);parent.addView(row,lp(-1,-2));return sw;
  }
  private String effectTitle(Detector.Kind k){switch(k){case EXPLOSION:return "Explosion";case SHOT:return "Gunshot";case SWISH:return "Sword swish";case ENERGY:return "Energy surge";case IMPACT:return "Impact";case THUNDER:return "Thunder";default:return "Bass pulse";}}
@@ -467,7 +468,7 @@ public final class MainActivity extends Activity {
   header("Screen glow","Light that follows the sound.",false);
   LinearLayout stage=card(body);stage.setPadding(dp(12),dp(12),dp(12),dp(12));
   glowPreview=new GlowView(this,pal);glowPreview.configure(prefs);
-  stage.addView(glowPreview,lp(-1,dp(142)));space(stage,8);add(stage,"Preview with an explosion",12,muted,false);
+  stage.addView(glowPreview,lp(-1,dp(142)));space(stage,8);previewNote=add(stage,prefs.getBoolean("glow_signature",false)?"Preview plays each effect in turn":"Preview with an explosion",12,muted,false);
   space(body,12);
   LinearLayout access=card(body);
   LinearLayout row=horizontal();row.addView(icon(R.drawable.ic_glow,accent,24));
@@ -482,6 +483,7 @@ public final class MainActivity extends Activity {
   toggleRow(toggles,"Show glow while listening",null,"glow_on",true);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Colour by effect","Each effect gets its own colour.","glow_color",true);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Light follows the sound","A short hit blinks briefly. A long swell stays lit as long as it lasts.","glow_follow",true);space(toggles,8);divider(toggles);space(toggles,8);
+  toggleRow(toggles,"Signature looks","Each sound draws its own shape on top of the style: a slash for a sword, a bolt for thunder, sparks for a blast. The style stays as a soft base.","glow_signature",false);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Follow the picture","Takes the light colour from the video on screen. Needs internal audio.","glow_video",true);space(toggles,4);
   pictureNote=add(toggles,CaptureService.pictureStatus(prefs),12,accent,false);pictureNote.setPadding(dp(2),0,dp(2),0);space(toggles,8);divider(toggles);space(toggles,8);
   toggleRow(toggles,"Hide in the Sonapt app","Turns the overlay off while this app is open.","glow_hide",true);
@@ -562,7 +564,7 @@ public final class MainActivity extends Activity {
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"ImpactNet prototype","80 ms, synthetic-trained, "+CaptureService.impactStatus);
   if(Build.VERSION.SDK_INT>=36){
    space(body,22);sectionTitle("Notification",null);LinearLayout note=card(body);
-   toggleRow(note,"Live alert","Shows the mode in the status bar chip, with a button for the next mode. Turn off to get a row of three mode buttons in the notification instead.","live_alert",true);
+   toggleRow(note,"Live alert","Shows the mode in the status bar chip, with a button for the next mode. Turn off to get a row of four mode buttons in the notification instead.","live_alert",true);
   }
   space(body,22);sectionTitle("Performance","Local diagnostics for the current or last session.");LinearLayout perf=card(body);
   toggleRow(perf,"Adaptive idle economy",null,"adaptive_idle",true);

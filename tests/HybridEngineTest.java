@@ -59,6 +59,24 @@ public class HybridEngineTest {
   check(h.catchMissed(11220,80,MODE,HIGH)==null,"Precision response never adds hits");
   h=new HybridEngine();h.configure(new LabConfig(LabConfig.Response.ULTRA_FAST,50,50,50,50,50,50,true,true),MODE);hit(h,12000);
   check(h.catchMissed(12100,80,MODE,NORMAL)==null&&h.catchMissed(12150,80,MODE,NORMAL)!=null,"Ultra Fast gives up on the AI sooner, so it adds hits sooner");
+  // Music mode: beats play without the AI, speech alone is skipped, hi-hats are skipped, beats keep their distance.
+  Detector.Mode MUS=Detector.Mode.MUSIC;
+  h=new HybridEngine();
+  HybridEngine.Pulse kick=h.onset(new TransientDetector.Onset(20000,.8f,.70f,.2f,3,true),20000,80,MUS,65);
+  check(kick!=null&&kick.kind()==Detector.Kind.BASS&&HybridEngine.BEAT_PATH.equals(kick.path())&&kick.onset()==20000,"a kick plays as a bass pulse at once, with no AI");
+  check(h.onset(new TransientDetector.Onset(20100,.8f,.20f,.6f,4,true),20100,80,MUS,65)==null,"a second beat 100 ms later is too close");
+  HybridEngine.Pulse snare=h.onset(new TransientDetector.Onset(20300,.8f,.20f,.6f,4,true),20300,80,MUS,65);
+  check(snare!=null&&snare.kind()==Detector.Kind.IMPACT,"a bright strong hit plays as an impact");
+  check(h.onset(new TransientDetector.Onset(20600,.32f,.10f,.5f,2,false),20600,80,MUS,65)==null,"a faint bright onset (hi-hat) is skipped");
+  h=new HybridEngine();
+  h.update(ctx(30000,.9f,.05f,.0f),30010,80,MUS,65,.08f);
+  check(h.onset(new TransientDetector.Onset(30050,.8f,.5f,.4f,3,true),30050,80,MUS,65)==null,"speech with no music under it is not a beat");
+  h=new HybridEngine();
+  h.update(ctx(31000,.9f,.7f,.0f),31010,80,MUS,65,.08f);
+  check(h.onset(new TransientDetector.Onset(31050,.8f,.5f,.4f,3,true),31050,80,MUS,65)!=null,"a sung or spoken line over music still beats");
+  h=new HybridEngine();
+  check(h.onset(new TransientDetector.Onset(32000,.8f,.5f,.4f,3,true),32000,80,Detector.Mode.WUXIA_CINEMA,65)==null,"other modes still wait for the AI");
+  check(h.catchMissed(32220,80,MUS,HybridEngine.Catch.HIGH)==null,"nothing waits in Music, so the jump rule has nothing to add");
   TransientDetector d=new TransientDetector();short[] zeros=new short[160];
   for(int i=0;i<20;i++)check(d.process(zeros,i*10,65)==null,"silence");
   short[] transientPcm=new short[160];for(int i=0;i<22;i++)transientPcm[i]=(short)(i%2==0?28000:-28000);

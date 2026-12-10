@@ -1,9 +1,9 @@
 package th.ogay.sonapt;
 /** Streaming DSP at 16 kHz, 20 ms frames. Labels are heuristic estimates. */
 public final class Detector {
- /** Three profiles. The order here is the order of the tiles and of the notification buttons. */
+ /** Four profiles. The order here is the order of the tiles and of the notification buttons. */
  public enum Mode {
-  ADAPTIVE,WUXIA_CINEMA,GAMING;
+  ADAPTIVE,WUXIA_CINEMA,GAMING,MUSIC;
   /** Reads a saved name. Wuxia, Cinema and Bass, from before the profiles were merged, and the short-lived test names Blockbuster and Wuxiamatic, become Wuxia Cinema. Anything unknown becomes Wuxia Cinema too. */
   public static Mode parse(String name){
    if(name==null)return WUXIA_CINEMA;
