@@ -1,7 +1,7 @@
 import th.ogay.sonapt.*;
 import java.io.*;
 public final class ImpactNetTest{
- static final Detector.Mode W=Detector.Mode.BLOCKBUSTER;
+ static final Detector.Mode W=Detector.Mode.WUXIAMATIC;
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  static TransientDetector.Onset o(long t){return new TransientDetector.Onset(t,.75f,.4f,.6f,3,true);}
  static HybridEngine.Context c(long t,float speech,float music,float score){return new HybridEngine.Context(t,speech,music,Detector.Kind.IMPACT,score,"Thump, thud");}

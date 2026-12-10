@@ -2,7 +2,7 @@
 Native Android audio-driven haptics for films, wuxia and games. Android 10+; no root.
 ## Features
 - Internal audio via user-approved MediaProjection or microphone; foreground service with Stop action.
-- 20 ms streaming DSP, seven estimated effects, three profiles (Adaptive, Blockbuster, Gaming), intensity, sensitivity and cooldown.
+- 20 ms streaming DSP, seven estimated effects, three profiles (Adaptive, Wuxiamatic, Gaming), intensity, sensitivity and cooldown.
 - Local-only processing; no recording storage or analytics. Network access is used only for user-initiated update downloads.
 - Amplitude control when supported, timed-pulse fallback otherwise, light/dark UI and effect previews.
 ## Install / build
@@ -53,9 +53,9 @@ YAMNet is stored uncompressed and memory-mapped from the APK (direct-buffer fall
 New logo, palette and motion. The mark is an S drawn as one sound wave: cyan at the top is sound coming in, coral at the bottom is vibration going out (sources in docs/brand). The adaptive launcher icon has a themed (monochrome) layer for Android 13+, and the listening notification now uses a proper silhouette icon. Colours: dark and light palettes defined once in Palette; coral marks vibration requests and the Stop button. The bottom bar floats with one selection capsule that slides between tabs; pages slide and rise in; choices, switches and sliders animate in place instead of rebuilding the page; dialogs and notices are drawn by the app; switching light/dark grows the new look from the tapped option; the app opens with the mark drawing itself. Curves and timings follow the Lumora app. Settings gains Reduce motion and Touch feedback. UI taps never vibrate while Sonapt is listening, so a microphone cannot pick the motor up as an effect. The input ring now glows, ripples on every vibration request and glides its history strip. Written without an Android SDK on hand, so it is not yet compiled or tested on a device; CI and an OPPO test are the first checks. Version number not bumped.
 
 ## Modes
-Three profiles (ModePolicy, with a unit test). A mode does not switch the detector off; it moves how much confidence each effect needs. Strong asks for a little less, Strict for more, Off never lets the effect through. Blockbuster is the one mode for films, wuxia and action series, where swords, blasts, gunshots and thunder turn up in the same scene, so all of those are Strong, and a very low thud is also played as a bass rumble. Adaptive is the general profile for mixed content and is careful with sword swish, energy and bass, which are easy to mistake for wind or cloth. Gaming makes impacts and gunshots easy, turns thunder, energy and bass off, and repeats faster (its gap is a quarter shorter, never under 65 ms). Saved Wuxia, Cinema and Bass settings from earlier test builds become Blockbuster, which is also the default. The levels are first guesses and need tuning with real films on a phone.
+Three profiles (ModePolicy, with a unit test). A mode does not switch the detector off; it moves how much confidence each effect needs. Strong asks for a little less, Strict for more, Off never lets the effect through. Wuxiamatic is the one mode for films, wuxia and action series, where swords, blasts, gunshots and thunder turn up in the same scene, so all of those are Strong, and a very low thud is also played as a bass rumble. Adaptive is the general profile for mixed content and is careful with sword swish, energy and bass, which are easy to mistake for wind or cloth. Gaming makes impacts and gunshots easy, turns thunder, energy and bass off, and repeats faster (its gap is a quarter shorter, never under 65 ms). Saved Wuxia, Cinema and Bass settings from earlier test builds become Wuxiamatic, which is also the default. The levels are first guesses and need tuning with real films on a phone.
 
-| Effect | Adaptive | Blockbuster | Gaming |
+| Effect | Adaptive | Wuxiamatic | Gaming |
 |---|---|---|---|
 | Explosion | Normal | Strong | Normal |
 | Gunshot | Normal | Strong | Strong |

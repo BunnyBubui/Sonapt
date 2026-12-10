@@ -3,11 +3,11 @@ package th.ogay.sonapt;
 public final class Detector {
  /** Three profiles. The order here is the order of the tiles and of the notification buttons. */
  public enum Mode {
-  ADAPTIVE,BLOCKBUSTER,GAMING;
-  /** Reads a saved name. Wuxia, Cinema and Bass, from before the profiles were merged, become Blockbuster. Anything unknown becomes Blockbuster too. */
+  ADAPTIVE,WUXIAMATIC,GAMING;
+  /** Reads a saved name. Wuxia, Cinema and Bass, from before the profiles were merged, and the short-lived test name Blockbuster, become Wuxiamatic. Anything unknown becomes Wuxiamatic too. */
   public static Mode parse(String name){
-   if(name==null)return BLOCKBUSTER;
-   try{return valueOf(name);}catch(IllegalArgumentException e){return BLOCKBUSTER;}
+   if(name==null)return WUXIAMATIC;
+   try{return valueOf(name);}catch(IllegalArgumentException e){return WUXIAMATIC;}
   }
  }
  public enum Kind { EXPLOSION, SHOT, SWISH, ENERGY, IMPACT, THUNDER, BASS }
@@ -37,10 +37,10 @@ public final class Detector {
   if(onset){
    if(bass>.42&&rms>.055){kind=Kind.EXPLOSION;gap=400;}
    else if(peak/(rms+1e-6)>3.5&&high>.45){kind=Kind.SHOT;gap=mode==Mode.GAMING?70:110;}
-   else if(mode==Mode.BLOCKBUSTER&&high>.65){kind=Kind.SWISH;gap=100;}
+   else if(mode==Mode.WUXIAMATIC&&high>.65){kind=Kind.SWISH;gap=100;}
    else if(rms>.03){kind=Kind.IMPACT;gap=mode==Mode.GAMING?75:130;}
-  }else if(mode==Mode.BLOCKBUSTER&&sustained==12&&bass>.14){kind=Kind.ENERGY;gap=450;}
-  else if(mode==Mode.BLOCKBUSTER&&sustained==22&&bass>.5&&slow>.06){kind=Kind.THUNDER;gap=550;}
+  }else if(mode==Mode.WUXIAMATIC&&sustained==12&&bass>.14){kind=Kind.ENERGY;gap=450;}
+  else if(mode==Mode.WUXIAMATIC&&sustained==22&&bass>.5&&slow>.06){kind=Kind.THUNDER;gap=550;}
   else if(mode==Mode.ADAPTIVE&&bass>.35&&sustained%15==0){kind=Kind.BASS;gap=300;}
   if(kind==null||now-last<gap)return null;
   last=now;return new Hit(kind,(float)Math.max(.25,Math.min(1,rms*5)));

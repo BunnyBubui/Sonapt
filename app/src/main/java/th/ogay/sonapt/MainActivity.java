@@ -346,7 +346,7 @@ public final class MainActivity extends Activity {
   Motion.press(row,true);parent.addView(row,lp(-1,-2));return row;
  }
  private void profileGrid(LinearLayout parent){
-  Detector.Mode[] modes=Detector.Mode.values();String current=Detector.Mode.parse(prefs.getString("mode","BLOCKBUSTER")).name();
+  Detector.Mode[] modes=Detector.Mode.values();String current=Detector.Mode.parse(prefs.getString("mode","WUXIAMATIC")).name();
   List<ChoiceView> tiles=new ArrayList<>();profileTiles=tiles;profileModes=modes;
   for(int i=0;i<modes.length;i+=2){
    LinearLayout row=horizontal();
@@ -369,9 +369,9 @@ public final class MainActivity extends Activity {
    parent.addView(row,lp(-1,-2));space(parent,9);
   }
  }
- private int modeIcon(Detector.Mode m){switch(m){case BLOCKBUSTER:return R.drawable.ic_film;case GAMING:return R.drawable.ic_game;default:return R.drawable.ic_listen;}}
+ private int modeIcon(Detector.Mode m){switch(m){case WUXIAMATIC:return R.drawable.ic_film;case GAMING:return R.drawable.ic_game;default:return R.drawable.ic_listen;}}
  private String modeTitle(Detector.Mode m){return ListenNotification.title(m);}
- private String modeDescription(Detector.Mode m){switch(m){case BLOCKBUSTER:return "Swords, blasts, thunder";case GAMING:return "Fast game effects";default:return "Mixed content";}}
+ private String modeDescription(Detector.Mode m){switch(m){case WUXIAMATIC:return "Swords, blasts, thunder";case GAMING:return "Fast game effects";default:return "Mixed content";}}
 
  // ---------- Haptics ----------
  private void buildHaptics(){
@@ -516,7 +516,7 @@ public final class MainActivity extends Activity {
  /** Moves the profile tiles when the mode was changed from the notification. */
  private void syncProfile(){
   if(profileTiles==null||profileModes==null)return;
-  String current=Detector.Mode.parse(prefs.getString("mode","BLOCKBUSTER")).name();
+  String current=Detector.Mode.parse(prefs.getString("mode","WUXIAMATIC")).name();
   for(int i=0;i<profileTiles.size()&&i<profileModes.length;i++){
    boolean on=profileModes[i].name().equals(current);
    if(profileTiles.get(i).chosen()!=on)profileTiles.get(i).setChosen(on,true);
@@ -586,7 +586,7 @@ public final class MainActivity extends Activity {
   syncProfile();
   swap(status,active?"Listening":starting?"Starting":"Ready");
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
-  swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+", "+modeTitle(Detector.Mode.parse(prefs.getString("mode","BLOCKBUSTER")))+", "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
+  swap(detail,active?(CaptureService.internalSource?"Internal audio":"Microphone")+", "+modeTitle(Detector.Mode.parse(prefs.getString("mode","WUXIAMATIC")))+", "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
   swap(aiStatus,active?(CaptureService.modelReady?"AI active":"Loading AI"):"AI standby");
   setAiStyle(active&&CaptureService.modelReady);
   flash(event,String.valueOf(CaptureService.event));

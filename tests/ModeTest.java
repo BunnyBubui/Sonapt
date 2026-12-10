@@ -5,13 +5,13 @@ public class ModeTest {
  static void check(boolean v,String s){if(!v)throw new AssertionError(s);}
  public static void main(String[] args){
   Detector.Mode[] modes=Detector.Mode.values();
-  check(modes.length==3&&modes[0]==Detector.Mode.ADAPTIVE&&modes[1]==Detector.Mode.BLOCKBUSTER&&modes[2]==Detector.Mode.GAMING,"three modes in tile order");
+  check(modes.length==3&&modes[0]==Detector.Mode.ADAPTIVE&&modes[1]==Detector.Mode.WUXIAMATIC&&modes[2]==Detector.Mode.GAMING,"three modes in tile order");
   // Saved names from older builds all land on the merged film mode.
-  for(String old:new String[]{"WUXIA","CINEMA","BASS"})check(Detector.Mode.parse(old)==Detector.Mode.BLOCKBUSTER,old+" becomes Blockbuster");
+  for(String old:new String[]{"WUXIA","CINEMA","BASS","BLOCKBUSTER"})check(Detector.Mode.parse(old)==Detector.Mode.WUXIAMATIC,old+" becomes Wuxiamatic");
   check(Detector.Mode.parse("GAMING")==Detector.Mode.GAMING&&Detector.Mode.parse("ADAPTIVE")==Detector.Mode.ADAPTIVE,"kept names stay");
-  check(Detector.Mode.parse("BLOCKBUSTER")==Detector.Mode.BLOCKBUSTER,"new name parses");
-  check(Detector.Mode.parse(null)==Detector.Mode.BLOCKBUSTER&&Detector.Mode.parse("nonsense")==Detector.Mode.BLOCKBUSTER,"unknown becomes Blockbuster");
-  // The table, row by row, as drawn in the design: Adaptive, Blockbuster, Gaming.
+  check(Detector.Mode.parse("WUXIAMATIC")==Detector.Mode.WUXIAMATIC,"new name parses");
+  check(Detector.Mode.parse(null)==Detector.Mode.WUXIAMATIC&&Detector.Mode.parse("nonsense")==Detector.Mode.WUXIAMATIC,"unknown becomes Wuxiamatic");
+  // The table, row by row, as drawn in the design: Adaptive, Wuxiamatic, Gaming.
   Detector.Kind[] kinds=Detector.Kind.values();
   Level S=Level.STRICT,N=Level.NORMAL,G=Level.STRONG,X=Level.OFF;
   Level[][] want={
@@ -20,7 +20,7 @@ public class ModeTest {
   for(int k=0;k<kinds.length;k++)for(int m=0;m<modes.length;m++)
    check(ModePolicy.level(modes[m],kinds[k])==want[k][m],kinds[k]+" in "+modes[m]);
   // One film mode carries swords and blasts together: both are strong there.
-  Detector.Mode film=Detector.Mode.BLOCKBUSTER;
+  Detector.Mode film=Detector.Mode.WUXIAMATIC;
   check(ModePolicy.level(film,Detector.Kind.SWISH)==Level.STRONG&&ModePolicy.level(film,Detector.Kind.ENERGY)==Level.STRONG&&ModePolicy.level(film,Detector.Kind.EXPLOSION)==Level.STRONG,"swords and blasts both strong in the film mode");
   // Sword swish is reachable everywhere, easiest in the film mode.
   for(Detector.Mode m:modes)check(ModePolicy.allows(m,Detector.Kind.SWISH),"swish allowed in "+m);
