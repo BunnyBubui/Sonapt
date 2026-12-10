@@ -130,7 +130,12 @@ public final class MainActivity extends Activity {
  private void buildDock(){
   dockHost=new FrameLayout(this);dockHost.setPadding(dp(14),dp(4),dp(14),dp(10));
   dock=new FrameLayout(this);dock.setBackground(outlined(surface,32));
-  indicator=new View(this);indicator.setBackground(shape(selected,26));
+  // A bare View fills whatever space it is offered, so a match-parent indicator would stretch this wrap-content dock
+  // over the whole screen. It reports zero size until the dock's own height is known, then takes it.
+  indicator=new View(this){@Override protected void onMeasure(int widthSpec,int heightSpec){
+   setMeasuredDimension(MeasureSpec.getMode(widthSpec)==MeasureSpec.EXACTLY?MeasureSpec.getSize(widthSpec):0,MeasureSpec.getMode(heightSpec)==MeasureSpec.EXACTLY?MeasureSpec.getSize(heightSpec):0);
+  }};
+  indicator.setBackground(shape(selected,26));
   FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(0,-1);ip.setMargins(dp(6),dp(6),0,dp(6));dock.addView(indicator,ip);
   LinearLayout items=horizontal();items.setPadding(dp(6),dp(6),dp(6),dp(6));
   String[] names={"Listen","Haptics","Settings"};int[] icons={R.drawable.ic_listen,R.drawable.ic_tune,R.drawable.ic_settings};
