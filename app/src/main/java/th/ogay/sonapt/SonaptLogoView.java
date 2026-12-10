@@ -15,6 +15,7 @@ import android.view.View;
  * coral at the bottom is vibration going out. Two faint rings around it are the pulse.
  * [setProgress] 0..1 draws the wave from top to bottom; [setRings] fades the rings in.
  */
+@android.annotation.SuppressLint("ViewConstructor")
 final class SonaptLogoView extends View {
  private final Palette p;
  private final float units,zoom;

@@ -14,6 +14,7 @@ import android.view.View;
  * Input level ring with a glow, a ripple for every vibration request, and a strip of recent readings
  * that glides sideways. All values are sampled levels, not synthesized waveform data.
  */
+@android.annotation.SuppressLint("ViewConstructor")
 final class SignalView extends View {
  private static final long RIPPLE_MS=620;
  private final Palette p;

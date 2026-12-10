@@ -15,6 +15,7 @@ import android.view.ViewGroup;
  * Light/dark switch: the old look is kept as a picture on top and a circle of the new look grows out of
  * the option that was tapped. [capture] runs before the activity is recreated, [play] after.
  */
+@android.annotation.SuppressLint("ViewConstructor")
 final class ThemeWipe extends View {
  private static Bitmap snap;
  private static float sx,sy;

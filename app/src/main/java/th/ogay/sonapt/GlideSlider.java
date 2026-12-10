@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.SeekBar;
 
 /** Slider with a thumb that grows under the finger, a soft tick at every step, and TalkBack support. */
+@android.annotation.SuppressLint("ViewConstructor")
 final class GlideSlider extends View {
  interface Listener{void onChange(int value,boolean fromUser);}
 

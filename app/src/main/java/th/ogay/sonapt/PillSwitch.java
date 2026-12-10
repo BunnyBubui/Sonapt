@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.view.View;
 
 /** Switch with a spring knob. Its row is the touch target, so the switch itself only draws. */
+@android.annotation.SuppressLint("ViewConstructor")
 final class PillSwitch extends View {
  private final Palette p;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);

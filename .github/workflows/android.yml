@@ -56,6 +56,7 @@ jobs:
           unzip -l "$name" | grep 'assets/yamnet.tflite'
           unzip -l "$name" | grep 'assets/impactnet.bin'
           python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.getinfo("assets/yamnet.tflite").compress_type == zipfile.ZIP_STORED' "$name"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$name" | grep -E "^package:" | grep -oE "(name|versionCode|versionName)='[^']*'" | tr '\n' ' '; echo
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$name" | grep -i 'SHA-256 digest'
       - uses: actions/upload-artifact@v4
         with:
