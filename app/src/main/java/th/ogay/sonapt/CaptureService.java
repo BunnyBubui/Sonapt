@@ -17,9 +17,28 @@ public final class CaptureService extends Service {
  static volatile long lastHaptic=0;
  private volatile boolean running;
  private AudioRecord record; private MediaProjection projection; private MediaProjection.Callback callback;
- private Thread worker,modelWorker,hapticWorker;private Haptics haptics;
+ private Thread worker,modelWorker,hapticWorker,impactWorker;private Haptics haptics;
  private final java.util.concurrent.ArrayBlockingQueue<AudioWindow> modelQueue=new java.util.concurrent.ArrayBlockingQueue<>(1);
  private final Object pulseLock=new Object();
+ private final java.util.concurrent.ArrayBlockingQueue<ImpactJob> impactQueue=new java.util.concurrent.ArrayBlockingQueue<>(1);
+ private final java.util.concurrent.ArrayBlockingQueue<short[]> freeClips=new java.util.concurrent.ArrayBlockingQueue<>(3);
+ private volatile boolean impactReady;
+ private volatile boolean adaptiveIdle=true;
+ private static volatile PerfStats performance=new PerfStats();
+ private static volatile long sessionStart,sessionCpuStart,sessionEnd,sessionCpuEnd;
+ static volatile String modelStorage="Standby",powerState="Standby";
+ private record ImpactJob(short[] pcm,TransientDetector.Onset onset,LabConfig lab,Detector.Mode mode){}
+ private static String metric(double mean,long p95){
+  if(mean<0)return "—";
+  return String.format(java.util.Locale.ROOT,"%.1f ms avg / %s p95 bucket",mean,p95>=1000?"1000+ ms":p95+" ms");
+ }
+ static String performanceReport(){
+  PerfStats.Snapshot p=performance.snapshot();
+  long end=sessionEnd!=0?sessionEnd:SystemClock.elapsedRealtime(),cpuEnd=sessionEnd!=0?sessionCpuEnd:android.os.Process.getElapsedCpuTime();
+  long elapsed=sessionStart==0?0:Math.max(0,end-sessionStart);
+  String cpu=elapsed<1000?"—":String.format(java.util.Locale.ROOT,"%.1f%% of one CPU core",100.0*Math.max(0,cpuEnd-sessionCpuStart)/elapsed);
+  return "Sonapt 0.9 • local session\nDuration: "+elapsed/1000+" s\nProcess CPU average: "+cpu+"\nProcess PSS now: "+String.format(java.util.Locale.ROOT,"%.1f MiB",android.os.Debug.getPss()/1024.0)+"\nModel: "+modelStorage+"\nScheduler: "+powerState+"\nYAMNet: "+p.aiCount()+" runs, "+metric(p.aiMean(),p.aiP95())+"\nSilent bypasses: "+p.silent()+"\nImpactNet: "+p.impactCount()+" runs, "+metric(p.impactMean(),p.impactP95())+"\nDispatch: "+p.dispatchCount()+" requests, "+metric(p.dispatchMean(),p.dispatchP95())+"\nDropped AI windows: "+p.windowDrops()+"\nDropped ImpactNet jobs: "+p.impactDrops()+"\nDropped haptic jobs: "+p.pulseDrops()+"\n\nCPU includes UI and other app work; PSS is a point sample. Dispatch begins at observed onset frame, not physical sound or motor onset. No battery or hardware-latency measurement.";
+ }
  private final HybridEngine hybrid=new HybridEngine();
  private final java.util.concurrent.ArrayBlockingQueue<float[]> freeWindows=new java.util.concurrent.ArrayBlockingQueue<>(3);
  private final java.util.concurrent.ArrayBlockingQueue<HybridEngine.Pulse> pulses=new java.util.concurrent.ArrayBlockingQueue<>(3);
@@ -32,7 +51,7 @@ public final class CaptureService extends Service {
  private volatile LabConfig lab=LabConfig.DEFAULT;
  private SharedPreferences settings;
  private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener=(p,k)->readSettings();
- private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.valueOf(settings.getString("mode","WUXIA"));lab=LabPreferences.read(settings);hybrid.configure(lab,mode);}
+ private void readSettings(){sensitivity=settings.getInt("sensitivity",65);intensity=settings.getInt("intensity",65);gap=Math.max(65,settings.getInt("cooldown",80));mode=Detector.Mode.valueOf(settings.getString("mode","WUXIA"));lab=LabPreferences.read(settings);adaptiveIdle=settings.getBoolean("adaptive_idle",true);hybrid.configure(lab,mode);}
  private record AudioWindow(float[] pcm,long timestamp){}
  private final Handler main=new Handler(Looper.getMainLooper());
  @Override public IBinder onBind(Intent i){return null;}
@@ -69,8 +88,9 @@ public final class CaptureService extends Service {
    if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Recording failed");
    haptics=new Haptics(this);internalSource=internal;modelReady=false;pulseCount=0;lastHaptic=0;running=true;active=true;status=internal?"Listening • Internal audio":"Listening • Microphone";event="Loading offline AI…";
    settings=getSharedPreferences("settings",MODE_PRIVATE);readSettings();settings.registerOnSharedPreferenceChangeListener(settingsListener);
-   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";impactStatus="Loading";impactHint="—";impactRescues=0;modelQueue.clear();pulses.clear();freeWindows.clear();
+   lastDecisionMs=-1;lastInferenceMs=-1;hapticBackend="Standby";impactStatus="Loading";impactHint="—";impactRescues=0;modelStorage="Loading";powerState="Active";performance=new PerfStats();sessionStart=SystemClock.elapsedRealtime();sessionCpuStart=android.os.Process.getElapsedCpuTime();sessionEnd=0;sessionCpuEnd=0;impactReady=false;impactQueue.clear();freeClips.clear();for(int j=0;j<3;j++)freeClips.offer(new short[ImpactNet.SAMPLES]);modelQueue.clear();pulses.clear();freeWindows.clear();
    for(int j=0;j<3;j++)freeWindows.offer(new float[Yamnet.WINDOW]);
+   impactWorker=new Thread(this::impactLoop,"sonapt-impact");impactWorker.start();
    hapticWorker=new Thread(this::hapticLoop,"sonapt-haptics");hapticWorker.start();
    modelWorker=new Thread(this::classifyLoop,"sonapt-ai");modelWorker.start();
    final AudioRecord source=record;worker=new Thread(()->loop(source),"sonapt-dsp");worker.start();
@@ -79,16 +99,14 @@ public final class CaptureService extends Service {
  }
  private void submit(HybridEngine.Pulse p){
   if(p==null||!running)return;
-  if(!pulses.offer(p)){pulses.poll();pulses.offer(p);}
+  if(!pulses.offer(p)){if(pulses.poll()!=null)performance.pulseDrop();if(!pulses.offer(p))performance.pulseDrop();}
  }
  private void loop(AudioRecord source){
   android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
-  short[] samples=new short[160];float[] ring=new float[Yamnet.WINDOW];int filled=0,pos=0,count=0,hop=0;
+  short[] samples=new short[160];float[] ring=new float[Yamnet.WINDOW];int filled=0,pos=0,count=0;double ringEnergy=0;
+  QuietScheduler scheduler=new QuietScheduler();
   TransientDetector detector=new TransientDetector();
-  ImpactNet impact=null;
-  try{impact=ImpactNet.load(getAssets().open("impactnet.bin"));impactStatus="Synthetic v1 · active";}
-  catch(Exception e){impactStatus="Unavailable · hybrid fallback";}
-  short[] shortRing=new short[ImpactNet.SAMPLES],clip=new short[ImpactNet.SAMPLES];
+  short[] shortRing=new short[ImpactNet.SAMPLES];
   int shortPos=0,shortCount=0,frame=0,due=0;
   TransientDetector.Onset shortPending=null;
   LabConfig shortLab=null;Detector.Mode shortMode=null;
@@ -102,48 +120,78 @@ public final class CaptureService extends Service {
     frame++;
     for(short sample:samples){shortRing[shortPos]=sample;shortPos=(shortPos+1)%shortRing.length;}
     shortCount=Math.min(shortRing.length,shortCount+samples.length);
-    if(impact!=null&&shortPending!=null&&frame>=due){
+    if(impactReady&&shortPending!=null&&frame>=due){
      if(shortCount==shortRing.length&&shortMode==mode&&shortLab.equals(lab)){
-      System.arraycopy(shortRing,shortPos,clip,0,clip.length-shortPos);
-      System.arraycopy(shortRing,0,clip,clip.length-shortPos,shortPos);
-      ImpactNet.Prediction hint=impact.predict(clip);
-      impactHint=hint.type().name()+" · "+Math.round(hint.confidence()*100)+"% (prototype)";
-      submit(hybrid.refine(shortPending,hint,now,gap,mode,sensitivity));
+      short[] clip=freeClips.poll();
+      if(clip==null){ImpactJob old=impactQueue.poll();if(old!=null){clip=old.pcm();performance.impactDrop();}}
+      if(clip!=null){
+       System.arraycopy(shortRing,shortPos,clip,0,clip.length-shortPos);
+       System.arraycopy(shortRing,0,clip,clip.length-shortPos,shortPos);
+       ImpactJob old=impactQueue.poll();if(old!=null){freeClips.offer(old.pcm());performance.impactDrop();}
+       if(!impactQueue.offer(new ImpactJob(clip,shortPending,shortLab,shortMode))){freeClips.offer(clip);performance.impactDrop();}
+      }else performance.impactDrop();
      }
      shortPending=null;
     }
     if(modelReady&&onset!=null){
      HybridEngine.Pulse pulse=hybrid.onset(onset,now,gap,mode,sensitivity);submit(pulse);
-     if(pulse==null&&impact!=null){shortPending=onset;due=frame+4;shortLab=lab;shortMode=mode;}
+     if(pulse==null&&impactReady){shortPending=onset;due=frame+4;shortLab=lab;shortMode=mode;}
     }
-    for(short s:samples){ring[pos]=s/32768f;pos=(pos+1)%ring.length;}
-    count=Math.min(ring.length,count+samples.length);hop+=samples.length;
-    if(count==ring.length&&hop>=lab.hopSamples()){
-     hop=0;float[] pcm=freeWindows.poll();
-     if(pcm==null){AudioWindow old=modelQueue.poll();if(old!=null)pcm=old.pcm();}
-     if(pcm==null)continue;
+    double frameEnergy=0;
+    for(short s:samples){float x=s/32768f,old=ring[pos];ringEnergy+=(double)x*x-(double)old*old;frameEnergy+=(double)x*x;ring[pos]=x;pos=(pos+1)%ring.length;}
+    count=Math.min(ring.length,count+samples.length);
+    float windowRms=(float)Math.sqrt(Math.max(0,ringEnergy)/ring.length),frameRms=(float)Math.sqrt(frameEnergy/samples.length);
+    if(scheduler.tick(samples.length,lab.hopSamples(),count==ring.length,windowRms,frameRms,adaptiveIdle)){
+     float[] pcm=freeWindows.poll();
+     if(pcm==null){AudioWindow old=modelQueue.poll();if(old!=null){pcm=old.pcm();performance.windowDrop();}}
+     if(pcm==null){performance.windowDrop();continue;}
      System.arraycopy(ring,pos,pcm,0,ring.length-pos);System.arraycopy(ring,0,pcm,ring.length-pos,pos);
      AudioWindow window=new AudioWindow(pcm,now);
-     AudioWindow old=modelQueue.poll();if(old!=null)freeWindows.offer(old.pcm());
-     if(!modelQueue.offer(window))freeWindows.offer(pcm);
+     AudioWindow old=modelQueue.poll();if(old!=null){freeWindows.offer(old.pcm());performance.windowDrop();}
+     if(!modelQueue.offer(window)){freeWindows.offer(pcm);performance.windowDrop();}
     }
+   powerState=scheduler.quiet()?"Quiet economy":"Active";
    }
   }catch(Exception e){if(running){status="Error: "+e.getMessage();main.post(this::stopSelf);}}
  }
+ private void impactLoop(){
+  try{
+   ImpactNet model=ImpactNet.load(getAssets().open("impactnet.bin"));
+   if(!running)return;
+   impactReady=true;impactStatus="Synthetic v1 · active";
+   while(running&&!Thread.currentThread().isInterrupted()){
+    ImpactJob j=impactQueue.take();
+    try{
+     long before=SystemClock.elapsedRealtime();
+     if(before-j.onset().time()>j.lab().response().pendingMs||j.mode()!=mode||!j.lab().equals(lab)){performance.impactDrop();continue;}
+     ImpactNet.Prediction hint=model.predict(j.pcm());long now=SystemClock.elapsedRealtime();performance.impact(now-before);
+     if(running&&j.mode()==mode&&j.lab().equals(lab)&&now-j.onset().time()<=j.lab().response().pendingMs){
+      impactHint=hint.type().name()+" · "+Math.round(hint.confidence()*100)+"% (prototype)";
+      submit(hybrid.refine(j.onset(),hint,now,gap,mode,sensitivity));
+     }else performance.impactDrop();
+    }finally{freeClips.offer(j.pcm());}
+   }
+  }catch(InterruptedException e){Thread.currentThread().interrupt();}
+  catch(Exception|LinkageError e){if(running)impactStatus="Unavailable · hybrid fallback";}
+  finally{impactReady=false;}
+ }
  private void classifyLoop(){
   try(Yamnet model=new Yamnet(this)){
-   if(running){modelReady=true;event="Hybrid ready • speech filter on";}
+   if(running){modelReady=true;modelStorage=model.storage;event="Hybrid ready";}
+   HybridEngine.LabelIndex index=new HybridEngine.LabelIndex(model.labels);
    float[] silence=new float[model.labels.length];
    while(running&&!Thread.currentThread().isInterrupted()){
     AudioWindow window=modelQueue.take();
     try{
-     long before=SystemClock.elapsedRealtime();if(before-window.timestamp()>180)continue;
+     long before=SystemClock.elapsedRealtime();if(before-window.timestamp()>180){performance.windowDrop();continue;}
      float rms=0;for(float x:window.pcm())rms+=x*x;rms=(float)Math.sqrt(rms/window.pcm().length);
      Detector.Mode current=mode;LabConfig currentLab=lab;
-     float[] scores=rms<.0025f?silence:model.classify(window.pcm());
-     long now=SystemClock.elapsedRealtime();lastInferenceMs=now-before;
-     if(now-window.timestamp()>currentLab.response().contextMs||current!=mode||!currentLab.equals(lab))continue;
-     HybridEngine.Context context=HybridEngine.classify(model.labels,scores,window.timestamp(),current);
+     boolean quiet=rms<QuietScheduler.SILENCE_RMS;
+     long inferStart=SystemClock.elapsedRealtime();float[] scores=quiet?silence:model.classify(window.pcm());
+     long now=SystemClock.elapsedRealtime();
+     if(quiet){performance.silent();lastInferenceMs=-1;}else{lastInferenceMs=now-inferStart;performance.ai(lastInferenceMs);}
+     if(!running||now-window.timestamp()>currentLab.response().contextMs||current!=mode||!currentLab.equals(lab)){performance.windowDrop();continue;}
+     HybridEngine.Context context=index.classify(scores,window.timestamp(),current);
      submit(hybrid.update(context,now,gap,current,sensitivity,rms));
      event=hybrid.message();
     }finally{freeWindows.offer(window.pcm());}
@@ -156,10 +204,10 @@ public final class CaptureService extends Service {
    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY);
    while(running&&!Thread.currentThread().isInterrupted()){
     HybridEngine.Pulse p=pulses.take();long now=SystemClock.elapsedRealtime();
-    if(now-p.onset()>lab.response().pendingMs)continue;
+    if(now-p.onset()>lab.response().pendingMs){performance.pulseDrop();continue;}
     synchronized(pulseLock){
      if(running&&intensity>0){
-      if(haptics.play(p.kind(),intensity,p.strength(),p.bass(),p.roughness(),lab)){pulseCount++;if("ImpactNet + YAMNet".equals(p.path()))impactRescues++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();hapticBackend=haptics.backend();}
+      if(haptics.play(p.kind(),intensity,p.strength(),p.bass(),p.roughness(),lab)){pulseCount++;if("ImpactNet + YAMNet".equals(p.path()))impactRescues++;lastHaptic=SystemClock.elapsedRealtime();lastDecisionMs=lastHaptic-p.onset();performance.dispatch(lastDecisionMs);hapticBackend=haptics.backend();}
      }
     }
    }
@@ -167,9 +215,9 @@ public final class CaptureService extends Service {
   catch(Exception e){if(running){status="Error: haptic output";event=String.valueOf(e.getMessage());main.post(this::stopSelf);}}
  }
  @Override public void onDestroy(){
-  synchronized(pulseLock){running=false;active=false;modelReady=false;if(haptics!=null)haptics.stop();}
+  synchronized(pulseLock){running=false;active=false;modelReady=false;impactReady=false;sessionEnd=SystemClock.elapsedRealtime();sessionCpuEnd=android.os.Process.getElapsedCpuTime();powerState="Standby";if(haptics!=null)haptics.stop();}
   if(settings!=null)settings.unregisterOnSharedPreferenceChangeListener(settingsListener);
-  if(modelWorker!=null)modelWorker.interrupt();if(hapticWorker!=null)hapticWorker.interrupt();modelQueue.clear();pulses.clear();
+  if(impactWorker!=null)impactWorker.interrupt();impactQueue.clear();if(modelWorker!=null)modelWorker.interrupt();if(hapticWorker!=null)hapticWorker.interrupt();modelQueue.clear();pulses.clear();
   if(record!=null){try{record.stop();}catch(Exception ignored){}}
   if(worker!=null){try{worker.join(750);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}}
   if(record!=null){record.release();record=null;}

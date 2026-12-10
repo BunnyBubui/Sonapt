@@ -11,6 +11,7 @@ import android.view.View;
 /** Input level and recent sampled readings, not synthesized waveform data. */
 final class SignalView extends View {
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+ private final Typeface regular=Typeface.create("sans-serif",Typeface.NORMAL),medium=Typeface.create("sans-serif-medium",Typeface.NORMAL);
  private final RectF ring=new RectF();
  private final float[] history=new float[38];
  private final int accent,fg,muted,line,subtle;
@@ -20,6 +21,7 @@ final class SignalView extends View {
   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
  }
  void setReading(float value,boolean listening,long lastPulse){
+  if(!listening&&!active&&target==0&&display==0)return;
   target=Math.max(0,Math.min(1,value));active=listening;pulse=lastPulse;
   System.arraycopy(history,1,history,0,history.length-1);history[history.length-1]=active?target:0;
   invalidate();
@@ -37,9 +39,9 @@ final class SignalView extends View {
   if(display>0.002f)canvas.drawArc(ring,-90,360*display,false,paint);
   long since=SystemClock.elapsedRealtime()-pulse;
   if(active&&pulse>0&&since>=0&&since<420){paint.setStrokeWidth(dp(2));paint.setAlpha(Math.max(0,Math.round(150*(1-since/420f))));canvas.drawCircle(cx,cy,r+dp(8),paint);paint.setAlpha(255);}
-  paint.setStyle(Paint.Style.FILL);paint.setColor(fg);paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(dp(35));
+  paint.setStyle(Paint.Style.FILL);paint.setColor(fg);paint.setTypeface(medium);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(dp(35));
   canvas.drawText(Integer.toString(Math.round(display*100))+"%",cx,cy+dp(3),paint);
-  paint.setColor(muted);paint.setTextSize(dp(11));paint.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));canvas.drawText(active?"LIVE INPUT":"STANDBY",cx,cy+dp(24),paint);
+  paint.setColor(muted);paint.setTextSize(dp(11));paint.setTypeface(regular);canvas.drawText(active?"LIVE INPUT":"STANDBY",cx,cy+dp(24),paint);
   float y=dp(178),barW=w/history.length,barHeight=dp(36);
   for(int i=0;i<history.length;i++){
    float bh=Math.max(dp(2),history[i]*barHeight);paint.setColor(history[i]>.008f?accent:line);paint.setAlpha(history[i]>.008f?190:255);

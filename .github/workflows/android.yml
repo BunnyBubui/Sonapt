@@ -28,7 +28,7 @@ jobs:
       - name: DSP and AI decision tests
         run: |
           mkdir -p test-out
-          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java app/src/main/java/th/ogay/sonapt/AudioGate.java app/src/main/java/th/ogay/sonapt/TransientDetector.java app/src/main/java/th/ogay/sonapt/HybridEngine.java tests/DetectorTest.java tests/AudioGateTest.java app/src/main/java/th/ogay/sonapt/HapticEnvelope.java tests/HybridEngineTest.java app/src/main/java/th/ogay/sonapt/LabConfig.java tests/HapticEnvelopeTest.java tests/HapticLabTest.java app/src/main/java/th/ogay/sonapt/ImpactNet.java tools/ImpactNetTrainer.java tests/ImpactNetTest.java
+          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java app/src/main/java/th/ogay/sonapt/AudioGate.java app/src/main/java/th/ogay/sonapt/TransientDetector.java app/src/main/java/th/ogay/sonapt/HybridEngine.java tests/DetectorTest.java tests/AudioGateTest.java app/src/main/java/th/ogay/sonapt/HapticEnvelope.java tests/HybridEngineTest.java app/src/main/java/th/ogay/sonapt/LabConfig.java tests/HapticEnvelopeTest.java tests/HapticLabTest.java app/src/main/java/th/ogay/sonapt/ImpactNet.java tools/ImpactNetTrainer.java tests/ImpactNetTest.java app/src/main/java/th/ogay/sonapt/QuietScheduler.java app/src/main/java/th/ogay/sonapt/PerfStats.java tests/PerformanceTest.java
           java -cp test-out DetectorTest
           java -cp test-out AudioGateTest
           java -cp test-out HybridEngineTest
@@ -36,6 +36,7 @@ jobs:
           java -cp test-out HapticLabTest
           java -cp test-out ImpactNetTrainer app/src/main/assets/impactnet.bin
           java -cp test-out ImpactNetTest app/src/main/assets/impactnet.bin
+          java -cp test-out PerformanceTest app/src/main/assets/impactnet.bin
       - name: Build and lint
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease
       - name: Lint diagnostics
@@ -51,6 +52,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           unzip -l "Sonapt-v$version.apk" | grep 'assets/yamnet.tflite'
           unzip -l "Sonapt-v$version.apk" | grep 'assets/impactnet.bin'
+          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.getinfo("assets/yamnet.tflite").compress_type == zipfile.ZIP_STORED' "Sonapt-v$version.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Sonapt-v${{ steps.version.outputs.version }}-APK

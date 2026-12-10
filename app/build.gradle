@@ -4,8 +4,8 @@ android {
  compileSdk 35
  defaultConfig {
   applicationId 'th.ogay.sonapt'; minSdk 29; targetSdk 35
-  versionCode 80
-  versionName '0.8'
+  versionCode 90
+  versionName '0.9'
   resValue 'string', 'app_name', 'Sonapt'
  }
  buildTypes {
@@ -14,6 +14,7 @@ android {
  }
  defaultConfig { ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ androidResources { noCompress += ['tflite'] }
  lint { textReport true; textOutput file("$buildDir/reports/lint-results.txt") }
 }
 

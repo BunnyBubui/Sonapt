@@ -37,7 +37,7 @@ public final class MainActivity extends Activity {
  private SignalView signal;
  private LinearLayout sourceChoices;
  private final Handler handler=new Handler(Looper.getMainLooper());
- private final Runnable refresh=new Runnable(){@Override public void run(){updateLive();handler.postDelayed(this,100);}};
+ private final Runnable refresh=new Runnable(){@Override public void run(){updateLive();handler.postDelayed(this,CaptureService.active&&page==LISTEN?100:500);}};
 
  @Override public void onCreate(Bundle saved){
   prefs=getSharedPreferences("settings",MODE_PRIVATE);
@@ -279,6 +279,10 @@ public final class MainActivity extends Activity {
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"Hybrid DSP + YAMNet","10 ms DSP · "+LabPreferences.read(prefs).response().hopMs+" ms AI hop · offline");
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_tune,"Dynamic Haptic Engine",haptics.capabilities());
   space(ai,12);divider(ai);space(ai,12);settingLine(ai,R.drawable.ic_wave,"ImpactNet prototype","80 ms · synthetic-trained · "+CaptureService.impactStatus);
+  space(body,22);sectionTitle("Performance","Local diagnostics for the current or last session.");LinearLayout perf=card(body);
+  Switch economy=new Switch(this);economy.setText("Adaptive idle economy");economy.setTextColor(fg);economy.setTextSize(15);economy.setChecked(prefs.getBoolean("adaptive_idle",true));perf.addView(economy,lp(-1,-2));economy.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("adaptive_idle",on).apply());
+  space(perf,8);add(perf,"Reduces AI window scheduling only during near-silence. Normal audio wakes the engine immediately.",12,muted,false);space(perf,12);
+  action(perf,"Session benchmark",true,this::showBenchmark);space(perf,8);add(perf,"CPU, RAM, inference, dispatch and dropped work. No audio is recorded.",12,muted,false);
   space(body,22);sectionTitle("Software update",null);LinearLayout updates=card(body);
   settingLine(updates,R.drawable.ic_update,"Sonapt "+updater.version(),"Installed version");space(updates,13);
   action(updates,"Check for updates",true,()->updater.check());space(updates,8);action(updates,"Install downloaded update",false,()->updater.installDownloaded());space(updates,10);
@@ -287,6 +291,10 @@ public final class MainActivity extends Activity {
   settingLine(about,R.drawable.ic_listen,"Sonapt","Don't just hear it. Feel it.");space(about,12);divider(about);space(about,12);
   action(about,"GitHub repository",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/BunnyBubui/Sonapt")));}catch(Exception e){toast("Browser unavailable");}});space(about,10);
   add(about,"Audio is processed in memory. No recordings or analytics. Internet is used only when checking or downloading updates.",12,muted,false);
+ }
+ private void showBenchmark(){
+  String report=CaptureService.performanceReport();
+  new AlertDialog.Builder(this).setTitle("Session benchmark").setMessage(report).setNegativeButton("Close",null).setNeutralButton("Refresh",(d,w)->showBenchmark()).setPositiveButton("Copy report",(d,w)->{android.content.ClipboardManager cb=getSystemService(android.content.ClipboardManager.class);if(cb!=null){cb.setPrimaryClip(android.content.ClipData.newPlainText("Sonapt benchmark",report));toast("Benchmark copied");}}).show();
  }
  private void settingLine(LinearLayout parent,int res,String title,String subtitle){
   LinearLayout r=horizontal();r.addView(icon(res,accent,24));LinearLayout info=vertical();info.setPadding(dp(12),0,0,0);r.addView(info,new LinearLayout.LayoutParams(0,-2,1f));add(info,title,15,fg,true);space(info,4);add(info,subtitle,12,muted,false);parent.addView(r,lp(-1,-2));
@@ -298,7 +306,7 @@ public final class MainActivity extends Activity {
   boolean error=CaptureService.status.startsWith("Error")||CaptureService.status.startsWith("Capture ended");
   detail.setText(active?(CaptureService.internalSource?"Internal audio":"Microphone")+" · "+modeTitle(Detector.Mode.valueOf(prefs.getString("mode","WUXIA")))+" · "+LabPreferences.read(prefs).response().title:error?CaptureService.status:starting?"Connecting audio capture":"Start a listening session");
   aiStatus.setText(active?(CaptureService.modelReady?"AI active":"Loading AI"):"AI standby");
-  event.setText(CaptureService.event);pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session"+(CaptureService.lastDecisionMs>=0?"\nLast dispatch: "+CaptureService.lastDecisionMs+" ms (software)":"")+(CaptureService.lastInferenceMs>=0?" · AI "+CaptureService.lastInferenceMs+" ms":"")+"\nOutput: "+CaptureService.hapticBackend+"\nImpactNet: "+CaptureService.impactHint+" · "+CaptureService.impactRescues+" assisted");
+  event.setText(CaptureService.event);pulseStatus.setText(CaptureService.pulseCount+" vibration requests this session"+(CaptureService.lastDecisionMs>=0?"\nLast dispatch: "+CaptureService.lastDecisionMs+" ms (software)":"")+(CaptureService.lastInferenceMs>=0?" · AI "+CaptureService.lastInferenceMs+" ms":"")+"\nOutput: "+CaptureService.hapticBackend+"\nImpactNet: "+CaptureService.impactHint+" · "+CaptureService.impactRescues+" assisted"+"\nScheduler: "+CaptureService.powerState);
   float level=active?CaptureService.level:0f;levelLabel.setText("Input level · "+Math.round(level*100)+"%");
   signal.setReading(level,active,CaptureService.lastHaptic);
   String text=active?"Stop listening":starting?"Starting…":"Start listening";

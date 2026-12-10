@@ -10,6 +10,9 @@ public final class ImpactNet {
  public record Prediction(Type type,float confidence){}
  private final float[][] w1,w2;
  private final float[] b1,b2;
+ private final float[] scratchX=new float[INPUT],scratchH=new float[HIDDEN],scratchP=new float[OUTPUT];
+ private final double[] scratchRms=new double[4];
+ private static final Type[] TYPES=Type.values();
  public ImpactNet(float[][] w1,float[] b1,float[][] w2,float[] b2){
   this.w1=w1;this.b1=b1;this.w2=w2;this.b2=b2;
  }
@@ -39,8 +42,11 @@ public final class ImpactNet {
  /** Relative envelope, low/high energy, crest, periodicity in four 20 ms blocks.
   * Feature extractor is shared verbatim by the trainer and Android. */
  public static float[] features(short[] pcm){
+  float[] x=new float[INPUT];extract(pcm,x,new double[4]);return x;
+ }
+ private static void extract(short[] pcm,float[] x,double[] rms){
   if(pcm.length!=SAMPLES)throw new IllegalArgumentException("Expected 80 ms at 16 kHz");
-  float[] x=new float[INPUT];double[] rms=new double[4];double peak=0,total=0,low=0,prev=0;
+  double peak=0,total=0,low=0,prev=0;
   int zeros=0;
   for(int b=0;b<4;b++){
    int start=b*320;double en=0,lo=0,hi=0,p=0;
@@ -63,20 +69,21 @@ public final class ImpactNet {
   for(int b=0;b<4;b++)x[b*5]=unit(rms[b]/(max+1e-8));
   x[20]=unit(Math.sqrt(total/SAMPLES)*3);x[21]=unit(peak);x[22]=unit(zeros/(double)SAMPLES);
   x[23]=unit(peak/(Math.sqrt(total/SAMPLES)+1e-8)/8);
-  return x;
  }
  public float[] scores(float[] x){
+  float[] p=new float[OUTPUT];infer(x,new float[HIDDEN],p);return p;
+ }
+ private void infer(float[] x,float[] h,float[] p){
   if(x.length!=INPUT)throw new IllegalArgumentException("ImpactNet features");
-  float[] h=new float[HIDDEN],p=new float[OUTPUT];float max=-Float.MAX_VALUE;
+  float max=-Float.MAX_VALUE;
   for(int i=0;i<HIDDEN;i++){float v=b1[i];for(int j=0;j<INPUT;j++)v+=w1[i][j]*x[j];h[i]=Math.max(0,v);}
   for(int i=0;i<OUTPUT;i++){float v=b2[i];for(int j=0;j<HIDDEN;j++)v+=w2[i][j]*h[j];p[i]=v;max=Math.max(max,v);}
   float sum=0;for(int i=0;i<OUTPUT;i++){p[i]=(float)Math.exp(p[i]-max);sum+=p[i];}
   for(int i=0;i<OUTPUT;i++)p[i]/=sum;
-  return p;
  }
- public Prediction predict(short[] pcm){
-  float[] p=scores(features(pcm));int best=0;
-  for(int i=1;i<p.length;i++)if(p[i]>p[best])best=i;
-  return new Prediction(Type.values()[best],p[best]);
+ public synchronized Prediction predict(short[] pcm){
+  extract(pcm,scratchX,scratchRms);infer(scratchX,scratchH,scratchP);int best=0;
+  for(int i=1;i<scratchP.length;i++)if(scratchP[i]>scratchP[best])best=i;
+  return new Prediction(TYPES[best],scratchP[best]);
  }
 }

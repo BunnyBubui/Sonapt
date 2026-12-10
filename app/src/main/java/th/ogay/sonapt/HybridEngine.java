@@ -14,18 +14,35 @@ public final class HybridEngine {
  private int cursor;private long lastPulse=-10000,lastSlow=-10000;
  private Detector.Kind slowKind;
  public static final int CONTEXT_MAX_MS=300,PENDING_MAX_MS=260,MIN_GAP_MS=65;
- public static Context classify(String[] labels,float[] scores,long time,Detector.Mode mode){
-  float speech=0,music=0,best=0;Detector.Kind kind=null;String label="";
-  if(labels.length!=scores.length)return new Context(time,1,1,null,0,"Invalid labels");
-  for(int i=0;i<labels.length;i++){
-   float v=scores[i];if(!Float.isFinite(v)||v<0||v>1)continue;
-   String n=labels[i],l=n.toLowerCase(Locale.ROOT);
-   if(i<44||l.contains("speech")||l.contains("conversation")||l.contains("chatter")||l.contains("narration")||l.contains("shout")||l.contains("scream")||l.contains("laughter")||l.contains("singing"))speech=Math.max(speech,v);
-   if(l.contains("music")||l.contains("drum")||l.contains("musical instrument")||l.equals("percussion")||l.equals("song"))music=Math.max(music,v);
-   Detector.Kind k=kind(n,mode);
-   if(k!=null&&v>best){best=v;kind=k;label=n;}
+ /** Immutable label lookup, constructed once per model load. */
+ public static final class LabelIndex {
+  private final String[] labels;
+  private final boolean[] speech,music;
+  private final Detector.Kind[] effects;
+  public LabelIndex(String[] names){
+   labels=names.clone();speech=new boolean[names.length];music=new boolean[names.length];effects=new Detector.Kind[names.length];
+   for(int i=0;i<names.length;i++){
+    String n=names[i],l=n.toLowerCase(Locale.ROOT);
+    speech[i]=i<44||l.contains("speech")||l.contains("conversation")||l.contains("chatter")||l.contains("narration")||l.contains("shout")||l.contains("scream")||l.contains("laughter")||l.contains("singing");
+    music[i]=l.contains("music")||l.contains("drum")||l.contains("musical instrument")||l.equals("percussion")||l.equals("song");
+    effects[i]=kind(n,Detector.Mode.WUXIA);
+   }
   }
-  return new Context(time,speech,music,kind,best,label);
+  public Context classify(float[] scores,long time,Detector.Mode mode){
+   float sp=0,mu=0,best=0;Detector.Kind k=null;String label="";
+   if(labels.length!=scores.length)return new Context(time,1,1,null,0,"Invalid labels");
+   for(int i=0;i<scores.length;i++){
+    float v=scores[i];if(!Float.isFinite(v)||v<0||v>1)continue;
+    if(speech[i])sp=Math.max(sp,v);if(music[i])mu=Math.max(mu,v);
+    Detector.Kind effect=effects[i];
+    if(effect==Detector.Kind.SWISH&&mode!=Detector.Mode.WUXIA)continue;
+    if(effect!=null&&v>best){best=v;k=effect;label=labels[i];}
+   }
+   return new Context(time,sp,mu,k,best,label);
+  }
+ }
+ public static Context classify(String[] labels,float[] scores,long time,Detector.Mode mode){
+  return new LabelIndex(labels).classify(scores,time,mode);
  }
  private static Detector.Kind kind(String n,Detector.Mode mode){
   switch(n){
