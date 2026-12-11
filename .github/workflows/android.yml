@@ -28,7 +28,7 @@ jobs:
       - name: DSP and AI decision tests
         run: |
           mkdir -p test-out
-          javac -d test-out app/src/main/java/th/ogay/sonapt/Detector.java app/src/main/java/th/ogay/sonapt/ModePolicy.java tests/ModeTest.java app/src/main/java/th/ogay/sonapt/AudioGate.java app/src/main/java/th/ogay/sonapt/TransientDetector.java app/src/main/java/th/ogay/sonapt/HybridEngine.java tests/DetectorTest.java tests/AudioGateTest.java app/src/main/java/th/ogay/sonapt/HapticEnvelope.java tests/HybridEngineTest.java app/src/main/java/th/ogay/sonapt/LabConfig.java tests/HapticEnvelopeTest.java tests/HapticLabTest.java app/src/main/java/th/ogay/sonapt/ImpactNet.java tools/ImpactNetTrainer.java tests/ImpactNetTest.java app/src/main/java/th/ogay/sonapt/QuietScheduler.java app/src/main/java/th/ogay/sonapt/PerfStats.java tests/PerformanceTest.java app/src/main/java/th/ogay/sonapt/GlowFx.java tests/GlowFxTest.java app/src/main/java/th/ogay/sonapt/PictureColors.java app/src/main/java/th/ogay/sonapt/FlashLimiter.java tests/PictureColorsTest.java app/src/main/java/th/ogay/sonapt/SoundFollow.java tests/SoundFollowTest.java app/src/main/java/th/ogay/sonapt/SignatureLooks.java tests/SignatureLooksTest.java app/src/main/java/th/ogay/sonapt/BeatDetector.java tests/BeatDetectorTest.java tests/TransientSceneTest.java
+          javac -d test-out app/src/main/java/com/app/sonapt/Detector.java app/src/main/java/com/app/sonapt/ModePolicy.java tests/ModeTest.java app/src/main/java/com/app/sonapt/AudioGate.java app/src/main/java/com/app/sonapt/TransientDetector.java app/src/main/java/com/app/sonapt/HybridEngine.java tests/DetectorTest.java tests/AudioGateTest.java app/src/main/java/com/app/sonapt/HapticEnvelope.java tests/HybridEngineTest.java app/src/main/java/com/app/sonapt/LabConfig.java tests/HapticEnvelopeTest.java tests/HapticLabTest.java app/src/main/java/com/app/sonapt/ImpactNet.java tools/ImpactNetTrainer.java tests/ImpactNetTest.java app/src/main/java/com/app/sonapt/QuietScheduler.java app/src/main/java/com/app/sonapt/PerfStats.java tests/PerformanceTest.java app/src/main/java/com/app/sonapt/GlowFx.java tests/GlowFxTest.java app/src/main/java/com/app/sonapt/PictureColors.java app/src/main/java/com/app/sonapt/FlashLimiter.java tests/PictureColorsTest.java app/src/main/java/com/app/sonapt/SoundFollow.java tests/SoundFollowTest.java app/src/main/java/com/app/sonapt/SignatureLooks.java tests/SignatureLooksTest.java app/src/main/java/com/app/sonapt/BeatDetector.java tests/BeatDetectorTest.java tests/TransientSceneTest.java app/src/main/java/com/app/sonapt/SoundDirection.java tests/SoundDirectionTest.java
           java -cp test-out ModeTest
           java -cp test-out DetectorTest
           java -cp test-out AudioGateTest
@@ -44,6 +44,7 @@ jobs:
           java -cp test-out SignatureLooksTest
           java -cp test-out BeatDetectorTest
           java -cp test-out TransientSceneTest
+          java -cp test-out SoundDirectionTest
       - name: Build and lint
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease
       - name: Lint diagnostics

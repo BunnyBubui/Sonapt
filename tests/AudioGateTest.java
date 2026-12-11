@@ -1,4 +1,4 @@
-import th.ogay.sonapt.*;
+import com.app.sonapt.*;
 public final class AudioGateTest{
  static final String[] names=new String[521];
  static{java.util.Arrays.fill(names,"Other");names[0]="Speech";names[2]="Conversation";names[10]="Children shouting";names[140]="Music";names[420]="Explosion";names[421]="Gunshot, gunfire";names[453]="Whoosh, swoosh, swish";names[454]="Thump, thud";}

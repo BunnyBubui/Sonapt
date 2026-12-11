@@ -1,6 +1,6 @@
-import th.ogay.sonapt.FlashLimiter;
-import th.ogay.sonapt.PictureColors;
-import th.ogay.sonapt.PictureColors.Scene;
+import com.app.sonapt.FlashLimiter;
+import com.app.sonapt.PictureColors;
+import com.app.sonapt.PictureColors.Scene;
 public class PictureColorsTest {
  static void check(boolean v,String s){if(!v)throw new AssertionError(s);}
  static int rgb(int r,int g,int b){return 0xff000000|(r<<16)|(g<<8)|b;}

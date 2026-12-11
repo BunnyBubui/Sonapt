@@ -1,6 +1,6 @@
-import th.ogay.sonapt.Detector;
-import th.ogay.sonapt.ModePolicy;
-import th.ogay.sonapt.ModePolicy.Level;
+import com.app.sonapt.Detector;
+import com.app.sonapt.ModePolicy;
+import com.app.sonapt.ModePolicy.Level;
 public class ModeTest {
  static void check(boolean v,String s){if(!v)throw new AssertionError(s);}
  public static void main(String[] args){

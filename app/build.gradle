@@ -2,14 +2,14 @@ plugins { id 'com.android.application' }
 
 // Single source of truth for the release version. CI reads these two lines.
 // Every official release needs a higher appVersionCode than the one before it.
-def appVersionName = '1.0'
-def appVersionCode = 100
+def appVersionName = '1.1'
+def appVersionCode = 101
 
 android {
- namespace 'th.ogay.sonapt'
+ namespace 'com.app.sonapt'
  compileSdk 35
  defaultConfig {
-  applicationId 'th.ogay.sonapt'; minSdk 29; targetSdk 35
+  applicationId 'com.app.sonapt'; minSdk 29; targetSdk 35
   versionCode appVersionCode
   versionName appVersionName
   resValue 'string', 'app_name', 'Sonapt'

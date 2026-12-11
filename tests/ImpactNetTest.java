@@ -1,4 +1,4 @@
-import th.ogay.sonapt.*;
+import com.app.sonapt.*;
 import java.io.*;
 public final class ImpactNetTest{
  static final Detector.Mode W=Detector.Mode.WUXIA_CINEMA;

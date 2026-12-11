@@ -1,4 +1,4 @@
-import th.ogay.sonapt.SignatureLooks;
+import com.app.sonapt.SignatureLooks;
 public class SignatureLooksTest {
  static void check(boolean v,String s){if(!v)throw new AssertionError(s);}
  public static void main(String[] args){

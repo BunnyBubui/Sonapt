@@ -1,4 +1,4 @@
-import th.ogay.sonapt.*;
+import com.app.sonapt.*;
 public final class HapticEnvelopeTest {
  static void check(boolean b,String s){if(!b)throw new AssertionError(s);}
  static int peak(HapticEnvelope.Pattern p){int max=0;for(int a:p.amplitudes())max=Math.max(max,a);return max;}

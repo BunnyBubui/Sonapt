@@ -6,7 +6,7 @@ Native Android audio-driven haptics for films, wuxia and games. Android 10+; no 
 - Local-only processing; no recording storage or analytics. Network access is used only for user-initiated update downloads.
 - Amplitude control when supported, timed-pulse fallback otherwise, light/dark UI and effect previews.
 ## Install / build
-Two apps can be built from this repository. The official app (package th.ogay.sonapt) is signed with a private key and is published in GitHub Releases. It updates inside the app and over itself without uninstalling. The test app (package th.ogay.sonapt.debug, labelled "test" in its version) is built on every CI run from any branch. It uses a fixed public test key and a version code that rises with each run, so a newer test APK also installs over an older one. The two apps are separate and do not share settings. On a computer install JDK 17, Android SDK 35 and Gradle 8.9, then run gradle :app:assembleDebug.
+Two apps can be built from this repository. The official app (package com.app.sonapt) is signed with a private key and is published in GitHub Releases. It updates inside the app and over itself without uninstalling. The test app (package com.app.sonapt.debug, labelled "test" in its version) is built on every CI run from any branch. It uses a fixed public test key and a version code that rises with each run, so a newer test APK also installs over an older one. The two apps are separate and do not share settings. On a computer install JDK 17, Android SDK 35 and Gradle 8.9, then run gradle :app:assembleDebug.
 ## OPPO / ColorOS testing
 First test a preview button; then start Internal audio, approve capture, and play unprotected media. If the level is silent, try another app or microphone. Allow background activity for Sonapt if ColorOS suspends it. Android can still suppress media vibration in the background; proprietary O-Haptics APIs are not used. Do not disable security protections. Stop via app or notification.
 ## Limitations
@@ -21,6 +21,9 @@ The official app needs a private key that only you hold. Create it once and keep
 
 ## Releasing a new version
 Edit the two lines at the top of app/build.gradle: appVersionName and appVersionCode. The code must be higher than the last release. Add docs/release-notes/v(version).md for the release text. Merge to main. CI builds, signs and publishes the release, and installed apps offer it on next launch. A version that already has a release is never replaced.
+
+## v1.1 - New app id, new logo, sound direction
+The app id is now com.app.sonapt, so it installs as a new app. The logo is a white S with a dot and two ripples. In Gaming mode with internal audio, the glow lights the screen edge on the side the sound came from (SoundDirection reads the two channels of the stereo capture, the Sound direction switch in the Glow tab turns it off). Release text is in docs/release-notes/v1.1.md.
 
 ## v1.0 - First official release
 Version 1.0 turns on the update path that earlier builds only described. The test build now has a fixed key and a version code that rises every CI run, the official release is published from main, and the app checks for a new version when it opens (Settings can turn that off). Lint warnings from the design pass are fixed, and backups are fully excluded. Release text is in docs/release-notes/v1.0.md.

@@ -1,4 +1,4 @@
-import th.ogay.sonapt.*;
+import com.app.sonapt.*;
 public class HybridEngineTest {
  static void check(boolean v,String m){if(!v)throw new AssertionError(m);}
  static final Detector.Mode MODE=Detector.Mode.WUXIA_CINEMA;

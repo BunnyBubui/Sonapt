@@ -1,4 +1,4 @@
-import th.ogay.sonapt.*;
+import com.app.sonapt.*;
 
 /** The light that follows the sound: how long it lasts for a short hit, a long swell, an echo and a music bed. */
 public final class SoundFollowTest {

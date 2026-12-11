@@ -1,4 +1,4 @@
-import th.ogay.sonapt.*;
+import com.app.sonapt.*;
 import java.io.*;
 import java.util.*;
 public final class PerformanceTest {

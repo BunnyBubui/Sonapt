@@ -1,4 +1,4 @@
-import th.ogay.sonapt.*;
+import com.app.sonapt.*;
 public final class HapticLabTest {
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  static LabConfig cfg(LabConfig.Response r,int i,int b,int s,int d,int t,boolean speech,boolean music){return new LabConfig(r,i,b,s,50,d,t,speech,music);}

@@ -1,4 +1,4 @@
-import th.ogay.sonapt.Detector;
+import com.app.sonapt.Detector;
 public class DetectorTest {
  static void check(boolean v,String s){if(!v)throw new AssertionError(s);}
  static short[] wave(double hz,double a){short[] x=new short[320];for(int i=0;i<x.length;i++)x[i]=(short)(32767*a*Math.sin(2*Math.PI*hz*i/16000));return x;}

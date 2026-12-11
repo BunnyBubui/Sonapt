@@ -1,4 +1,4 @@
-import th.ogay.sonapt.ImpactNet;
+import com.app.sonapt.ImpactNet;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;

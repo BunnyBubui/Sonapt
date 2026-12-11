@@ -1,5 +1,5 @@
-import th.ogay.sonapt.BeatDetector;
-import th.ogay.sonapt.TransientDetector;
+import com.app.sonapt.BeatDetector;
+import com.app.sonapt.TransientDetector;
 import java.util.ArrayList;
 import java.util.List;
 public class BeatDetectorTest {
