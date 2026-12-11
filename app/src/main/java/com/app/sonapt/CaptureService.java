@@ -201,6 +201,7 @@ public final class CaptureService extends Service {
  }
  /** Builds the recorder for the given channel mask: playback capture for internal audio, or the microphone. */
  private AudioRecord makeRecord(AudioPlaybackCaptureConfiguration playback,int channelMask){
+  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("Audio permission denied");
   AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(channelMask).build();
   int size=AudioRecord.getMinBufferSize(16000,channelMask,AudioFormat.ENCODING_PCM_16BIT);
   if(size<=0)throw new IllegalStateException("Audio format unavailable");
